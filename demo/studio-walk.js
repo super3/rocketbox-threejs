@@ -1,5 +1,15 @@
 import { CurvePath, LineCurve3, QuadraticBezierCurve3, MathUtils } from 'three';
 
+// Remove only the net travel. The pelvis still sways and accelerates
+// within each stride, keeping the supporting shoe over its contact point.
+export function walkingCycle(source) {
+  const walk = source.clone();
+  const { times, values } = walk.tracks.find((track) => track.name === 'Bip01_Pelvis.position');
+  const stride = values.at(-1) - values[2];
+  for (let i = 0; i < times.length; i++) values[i * 3 + 2] -= stride * (times[i] / walk.duration);
+  return { walk, stride };
+}
+
 export function walkingCurve(from, points, clear) {
   const curve = new CurvePath();
   let start = from;

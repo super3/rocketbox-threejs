@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { hallCenter, hallWidth } from './hallway.js';
 
 // Five-centimetre grid, with clearances for shoulders at walls and feet at low furniture.
 export function apartmentPaths(rooms) {
@@ -26,10 +27,11 @@ export function apartmentPaths(rooms) {
     block(offset + 1.36, 2.53, 0.12, 0.46);
     for (const side of [-1, 1]) block(shower.position.x + side * 0.405, shower.position.z, 0.02, 1, 0.205);
   }
+  const hallStart = hallCenter - hallWidth / 2 + 0.26;
   function open(x, z) {
     // Connect the three flood regions only at the entry mats.
     if (z > 2.53) {
-      if (z >= 3.02) return x >= -11.8 && x <= 11.25 && z <= 4.25;
+      if (z >= hallStart) return x >= -11.8 && x <= 11.25 && z <= hallCenter + hallWidth / 2 - 0.3;
       return rooms.some(({ offset }) => Math.abs(x - offset - 0.26) < 0.42);
     }
     return (
@@ -78,7 +80,7 @@ export function apartmentPaths(rooms) {
     }
     return true;
   }
-  function path(from, to) {
+  function shortestPath(from, to) {
     if (clear(from, to)) return [to];
     const start = nearest(from),
       end = nearest(to);
@@ -103,6 +105,23 @@ export function apartmentPaths(rooms) {
       at = route[i];
       points.push(at);
       route.length = i;
+    }
+    return points;
+  }
+  function path(from, to) {
+    const points = shortestPath(from, to);
+    // Keep right on long hallway crossings. Leave the doorway approaches
+    // and the exact destination alone, including short moves across the rug.
+    let start = from;
+    for (const [i, end] of points.entries()) {
+      const dx = end.x - start.x;
+      if (Math.abs(dx) > 3 && Math.min(start.z, end.z) >= hallStart) {
+        const direction = Math.sign(dx);
+        const lane = hallCenter + direction * 0.48;
+        points.splice(i, 0, new Vector3(start.x + direction, 0, lane), new Vector3(end.x - direction, 0, lane));
+        break;
+      }
+      start = end;
     }
     return points;
   }

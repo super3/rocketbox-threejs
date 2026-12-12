@@ -1,6 +1,6 @@
 import { studioNeeds } from './studio-needs.js';
 
-import { walkingCurve, steer, turningArc } from './studio-walk.js';
+import { walkingCycle, walkingCurve, steer, turningArc } from './studio-walk.js';
 import { phonePose, mealPose, showering, bedTransfer, footPlants, handWashing, restingLimbs } from './studio-poses.js';
 import { AvatarAnimator } from 'rocketbox-threejs';
 import { Vector2, Vector3, Raycaster, MathUtils, RingGeometry, Mesh, MeshBasicMaterial } from 'three';
@@ -23,7 +23,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
   const pelvis = avatar.getBone('Bip01 Pelvis');
   const eyeBlinks = [...avatar.morphs.keys()].filter((name) => /EyeBlink/i.test(name));
   const idle = clips.clipFor('idle_breathe', avatar);
-  const walk = clips.clipFor('walk', avatar);
+  const { walk, stride } = walkingCycle(clips.clipFor('walk', avatar));
   const sit = clips.clipFor('sit_down_chair', avatar);
   const seated = clips.clipFor('sit_chair_idle', avatar);
   const home = point(furniture.offset, 0.25);
@@ -171,6 +171,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     return Math.abs(p.x - shower.position.x) < 0.41 && Math.abs(p.z - shower.position.z) < 0.5 ? 0.077 : 0;
   }
 
+  let striding = false;
   let strideSpeed = 0;
   function* travel(to, facing, ticket) {
     const from = body.position.clone().setY(0);
@@ -180,10 +181,20 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     const delta = Math.atan2(first.x, first.z) - heading;
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
     let motion;
+    let phase;
+    function startWalk(fade) {
+      motion = play(walk, { restart: false, fade });
+      phase = motion.time;
+    }
+    function advanceWalk(meters) {
+      phase = (phase + (meters * walk.duration) / stride) % walk.duration;
+      motion.time = phase;
+      striding = motion.getEffectiveWeight() > 0.9;
+    }
     if (first.length() > 0.04 && Math.abs(turn) > 0.73) {
       const arc = first.length() > 0.55 && turningArc(from, heading, turn, paths);
       if (arc) {
-        motion = play(walk, { inPlace: true, restart: false, fade: 0.15 });
+        startWalk(0.15);
         const duration = Math.max(arc.length / 1.1, Math.abs(arc.angle) / 3.6);
         const initial = Math.min(1, (strideSpeed * duration) / arc.length);
         let previous = 0;
@@ -198,7 +209,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
           body.position.copy(p);
           body.rotation.y = heading + arc.angle * progress;
           strideSpeed = (arc.length * (progress - previous)) / Math.max(dt, 0.001);
-          motion.timeScale = strideSpeed / 1.012;
+          advanceWalk(arc.length * (progress - previous));
           previous = progress;
         }
       } else {
@@ -240,9 +251,10 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       speed = MathUtils.damp(speed, goal, 9, dt);
       strideSpeed = speed;
       if (!motion && speed > 0.03 && length - distance - speed * dt > 0.32)
-        motion = play(walk, { inPlace: true, restart: false, fade: 0.2 });
-      if (motion) motion.timeScale = speed / 1.012;
-      distance = Math.min(length, distance + speed * dt);
+        startWalk(0.2);
+      const advance = Math.min(length - distance, speed * dt);
+      if (motion) advanceWalk(advance);
+      distance += advance;
       const y = body.position.y;
       body.position.copy(curve.getPoint(distance / length));
       body.position.y = MathUtils.damp(y, ground(body.position), 18, dt);
@@ -426,20 +438,14 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
         let elapsed = 0;
         while (elapsed < 4 && ticket === revision) elapsed += yield;
       }
-    } else if (next === 'shower') {
+    } else if (next === 'shower' || next === 'wash') {
+      const [effect, duration, fade] = next === 'shower' ? [rinse, 10, 0.8] : [washing, 5, 0.6];
       let elapsed = 0;
-      while (elapsed < 10 && ticket === revision) {
+      while (elapsed < duration && ticket === revision) {
         elapsed += yield;
-        rinse.pose(elapsed, ease(elapsed / 0.8) * ease((10 - elapsed) / 0.8));
+        effect.pose(elapsed, ease(elapsed / fade) * ease((duration - elapsed) / fade));
       }
-      rinse.reset();
-    } else if (next === 'wash') {
-      let time = 0;
-      while (time < 5 && ticket === revision) {
-        time += yield;
-        washing.pose(time, ease(time / 0.6) * ease((5 - time) / 0.6));
-      }
-      washing.pose(0, 0);
+      effect.reset();
     }
     if (ticket === revision) {
       if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
@@ -448,8 +454,9 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     if (next !== 'meal' && next !== 'cook') current = next;
     completed = ticket;
     if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
-      if (next === 'stand' || (next === 'meal' && !needs.nextAction())) automatic = false;
-      else select(needs.nextAction() || 'stand', true);
+      const followUp = needs.nextAction();
+      if (next === 'stand' || (next === 'meal' && !followUp)) automatic = false;
+      else select(followUp || 'stand', true);
     }
   }
 
@@ -462,6 +469,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     transfer.reset();
     bedProgress = undefined;
     feet.reset();
+    striding = false;
     plant = null;
     washing.reset();
     rinse.reset();
@@ -475,6 +483,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (!washing.active && !rinse.active) animator.mixer.update(0);
     }
     food.pose(mealStage, mealTime);
+    feet.support(striding && !plant);
     if (plant) plant();
     if (bedProgress !== undefined) transfer.pose(bedProgress);
     if (restWeight > 0) resting.pose(restWeight, MathUtils.smoothstep(bedProgress ?? 1, 0.78, 0.9));

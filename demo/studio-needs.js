@@ -11,10 +11,50 @@ const definitions = [
   ],
 ];
 
+// Stagger the first meal, shower and bathroom visit before the idle timeout.
+const startingNeeds = {
+  101: { Hunger: 21, Energy: 82, Bladder: 69, Hygiene: 54 },
+  102: { Hunger: 68, Energy: 93, Bladder: 29, Hygiene: 87 },
+  103: { Hunger: 92, Energy: 47, Bladder: 88, Hygiene: 24 },
+};
+
+const actions = { Bladder: 'toilet', Hygiene: 'shower', Hunger: 'meal', Energy: 'lie' };
+const low = 20;
+
+export function residentNeeds(unit) {
+  const levels = { ...startingNeeds[unit] };
+  return {
+    levels,
+    advance(seconds, sleeping = false) {
+      for (const [name, minutes] of definitions) {
+        const rate = sleeping && name === 'Energy' ? 5 : -100 / (60 * minutes);
+        levels[name] = Math.max(0, Math.min(100, levels[name] + seconds * rate));
+      }
+    },
+    nextAction(sleeping = false) {
+      let lowest = Infinity;
+      let action = null;
+      for (const [name, value] of Object.entries(actions)) {
+        if (sleeping && name === 'Energy') continue;
+        if (levels[name] <= low && levels[name] < lowest) {
+          lowest = levels[name];
+          action = value;
+        }
+      }
+      return action;
+    },
+    rested: () => levels.Energy >= 100,
+    refill(name) {
+      levels[name] = 100;
+    },
+  };
+}
+
 export function studioNeeds(resident) {
+  const state = residentNeeds(resident.unit);
   const panel = resident.panel;
   const meters = new Map();
-  for (const [name, minutes, color, path] of definitions) {
+  for (const [name, , color, path] of definitions) {
     const el = document.createElement('div');
     el.className = 'need';
     el.style.setProperty('--accent', color);
@@ -29,8 +69,6 @@ export function studioNeeds(resident) {
       el,
       fill: el.querySelector('.fill'),
       label: el.querySelector('.value'),
-      value: 100 - ((resident.unit - 101 + meters.size) % 4) * 5,
-      rate: 100 / (60 * minutes),
     });
   }
   panel.hidden = !resident.active;
@@ -55,41 +93,22 @@ export function studioNeeds(resident) {
     time.textContent = (hour % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
   }
   return {
-    nextAction(sleeping = false) {
-      const actions = { Bladder: 'toilet', Hygiene: 'shower', Hunger: 'meal', Energy: 'lie' };
-      let lowest = Infinity,
-        action = null;
-      for (const [name, value] of Object.entries(actions)) {
-        const level = meters.get(name).value;
-        if (level <= 20 && level < lowest && !(sleeping && name === 'Energy')) {
-          lowest = level;
-          action = value;
-        }
-      }
-      return action;
-    },
-    rested() {
-      return meters.get('Energy').value >= 100;
-    },
-    refill(name) {
-      meters.get(name).value = 100;
-    },
+    ...state,
     update(sleeping) {
       // Use elapsed time independently of the animation's frame-time cap.
       const now = performance.now();
       if (resident.unit === 102) updateClock(now);
       const seconds = (now - last) / 1000;
       last = now;
+      state.advance(seconds, sleeping);
       for (const [name, m] of meters) {
-        const rate = sleeping && name === 'Energy' ? 5 : -m.rate;
-        m.value = Math.max(0, Math.min(100, m.value + seconds * rate));
-        const percent = Math.round(m.value);
+        const percent = Math.round(state.levels[name]);
+        m.el.classList.toggle('low', state.levels[name] <= low);
         if (percent === m.shown) continue;
         m.shown = percent;
         m.fill.style.transform = 'scaleX(' + percent / 100 + ')';
         m.label.textContent = percent + '%';
         m.el.setAttribute('aria-valuenow', percent);
-        m.el.classList.toggle('low', percent <= 20);
       }
     },
   };

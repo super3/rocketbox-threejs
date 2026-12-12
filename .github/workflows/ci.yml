@@ -36,7 +36,7 @@ jobs:
         run: npm run typecheck --workspace rocketbox-threejs
 
       - name: Test
-        run: npm run test --workspace rocketbox-threejs
+        run: npm test
 
       - name: Pipeline tests
         run: node --test 'pipeline/*.test.mjs'

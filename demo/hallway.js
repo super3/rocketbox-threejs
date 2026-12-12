@@ -1,5 +1,8 @@
 import * as T from 'three';
 
+export const hallWidth = 2.8;
+export const hallCenter = 2.76 + hallWidth / 2;
+
 export function hallway(scene, rooms) {
   const group = new T.Group();
   scene.add(group);
@@ -10,15 +13,15 @@ export function hallway(scene, rooms) {
     group.add(part);
     return part;
   };
-  const hall = box(0xb69b7c, -0.3, -0.08, 3.66, 24.6, 0.16, 1.8);
+  const hall = box(0xb69b7c, -0.3, -0.08, hallCenter, 24.6, 0.16, hallWidth);
   hall.name = 'Hallway';
-  box(0x385559, -0.3, 0.008, 3.67, 24.1, 0.016, 1.23);
-  for (const z of [3.13, 4.21]) {
+  box(0x385559, -0.3, 0.008, hallCenter, 24.1, 0.016, hallWidth - 0.56);
+  for (const z of [hallCenter - 1, hallCenter + 1]) {
     box(0xe1ba80, -0.3, 0.018, z, 24, 0.004, 0.026);
     box(0x9caea0, -0.3, 0.018, z + 0.05, 24, 0.004, 0.012);
   }
   for (let i = -23; i <= 23; i++) {
-    const diamond = box(0x516c6a, i * 0.5 - 0.3, 0.017, 3.67, 0.21, 0.004, 0.21);
+    const diamond = box(0x516c6a, i * 0.5 - 0.3, 0.017, hallCenter, 0.21, 0.004, 0.21);
     diamond.rotation.y = Math.PI / 4;
   }
   for (const { offset } of rooms) {
@@ -43,11 +46,11 @@ export function hallway(scene, rooms) {
     map.colorSpace = T.SRGBColorSpace;
     const sign = new T.Mesh(new T.PlaneGeometry(0.96, 0.48), new T.MeshBasicMaterial({ map }));
     sign.rotation.x = -Math.PI / 2;
-    sign.position.set(offset + 0.25, 0.023, 3.67);
+    sign.position.set(offset + 0.25, 0.023, hallCenter);
     group.add(sign);
   }
   for (const x of [-12.23, 11.63]) {
-    box(0x996546, x, 0.25, 3.66, 0.42, 0.5, 0.42);
+    box(0x996546, x, 0.25, hallCenter, 0.42, 0.5, 0.42);
     for (let i = 0; i < 10; i++) {
       const leaf = new T.Mesh(
         new T.SphereGeometry(1, 10, 8),
@@ -55,7 +58,7 @@ export function hallway(scene, rooms) {
       );
       leaf.scale.set(0.095, 0.38, 0.065);
       leaf.rotation.set(0, i * 2.4, 0.3 + i * 0.09, 'YXZ');
-      leaf.position.set(x, 0.49, 3.66);
+      leaf.position.set(x, 0.49, hallCenter);
       leaf.translateY(0.29);
       group.add(leaf);
     }

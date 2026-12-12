@@ -35,6 +35,7 @@ export function handWashing(avatar, sink) {
   function reset() {
     for (const [joint, rotation] of original) joint.quaternion.copy(rotation);
     original.clear();
+    stream.visible = false;
   }
   function pose(t, weight) {
     stream.visible = weight > 0.75;
@@ -129,6 +130,7 @@ export function footPlants(avatar) {
       hip,
       knee,
       foot,
+      toe: avatar.getBone('Bip01 ' + side + ' Toe0'),
       offset: world(foot).sub(avatar.scene.position),
       rotation: foot.getWorldQuaternion(new Quaternion()),
     };
@@ -137,6 +139,32 @@ export function footPlants(avatar) {
   function reset() {
     for (const [bone, q] of saved) bone.quaternion.copy(q);
     saved.clear();
+  }
+  // Hold the ball of the foot as the heel lifts. Fade the correction
+  // during toe-off and cap it so a sharp turn cannot twist the leg.
+  function support(walking) {
+    for (const leg of legs) {
+      const { hip, knee, foot, toe } = leg;
+      if (!walking && !leg.anchor) continue;
+      const contact = world(toe);
+      const height = contact.y - avatar.scene.position.y;
+      if (!walking || height > 0.055) {
+        leg.anchor = null;
+        continue;
+      }
+      if (!leg.anchor && height < 0.016) leg.anchor = contact.clone();
+      if (!leg.anchor) continue;
+      const shift = leg.anchor.clone().sub(contact).setY(0).clampLength(0, 0.065);
+      const weight = 1 - MathUtils.smoothstep(height, 0.016, 0.055);
+      const rotation = foot.getWorldQuaternion(new Quaternion());
+      for (const bone of [hip, knee, foot]) saved.set(bone, bone.quaternion.clone());
+      // Preserve the original bend plane even when the ankle shifts past the knee.
+      const axis = world(foot).sub(world(hip)).normalize();
+      const bend = world(knee).sub(world(hip));
+      bend.addScaledVector(axis, -bend.dot(axis));
+      reach(hip, knee, foot, world(foot).addScaledVector(shift, weight), bend, 1);
+      foot.quaternion.copy(knee.getWorldQuaternion(new Quaternion()).invert().multiply(rotation));
+    }
   }
   function plan(destination, yaw, turn = 0) {
     const facing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw);
@@ -174,7 +202,7 @@ export function footPlants(avatar) {
       });
     };
   }
-  return { plan, reset };
+  return { plan, reset, support };
 }
 
 function reach(hip, knee, foot, target, forward, weight) {
