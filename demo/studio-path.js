@@ -1,8 +1,9 @@
+import { center, opposite } from './building.js';
 import { Vector3 } from 'three';
 import { hallCenter, hallWidth } from './hallway.js';
 
 // Five-centimetre grid, with clearances for shoulders at walls and feet at low furniture.
-export function apartmentPaths(rooms) {
+function rowAccess(rooms) {
   const obstacles = [];
   function block(x, z, w, d, pad = 0.25) {
     obstacles.push([x - w / 2 - pad, x + w / 2 + pad, z - d / 2 - pad, z + d / 2 + pad]);
@@ -10,12 +11,12 @@ export function apartmentPaths(rooms) {
   function furniture({ position: { x, z } }, w, d, pad) {
     block(x, z, w, d, pad);
   }
-  for (const { offset, bed, sofa, table, kitchen, fridge, toilet, sink, shower } of rooms) {
-    if (offset < 0) block(offset - 1.13, 2.51, 0.8, 0.3);
-    if (offset > 0) block(offset - 3.87, -2.12, 0.47, 0.51);
+  for (const { offset, layout = Math.sign(offset), bed, sofa, table, kitchen, fridge, toilet, sink, shower } of rooms) {
+    if (layout < 0) block(offset - 1.13, 2.51, 0.8, 0.3);
+    if (layout > 0) block(offset - 3.87, -2.12, 0.47, 0.51);
     furniture(bed, 1.55, 2.32);
-    furniture(sofa, offset < 0 ? 0.96 : 2.23, offset < 0 ? 2.23 : 0.96, 0.215);
-    furniture(table, offset < 0 ? 0.6 : offset > 0 ? 0.82 : 1.22, offset < 0 ? 1.22 : offset > 0 ? 0.82 : 0.6, 0.2);
+    furniture(sofa, layout < 0 ? 0.96 : 2.23, layout < 0 ? 2.23 : 0.96, 0.215);
+    furniture(table, layout < 0 ? 0.6 : layout > 0 ? 0.82 : 1.22, layout < 0 ? 1.22 : layout > 0 ? 0.82 : 0.6, 0.2);
     furniture(kitchen, 3.76, 0.69);
     furniture(fridge, 0.83, 0.96);
     furniture(toilet, 0.79, 0.46, 0.14);
@@ -40,35 +41,58 @@ export function apartmentPaths(rooms) {
       !obstacles.some(([left, right, back, front]) => x > left && x < right && z > back && z < front)
     );
   }
-  // Flood from the center once, excluding inaccessible gaps behind fixtures.
-  const cells = new Map();
-  const key = (i, j) => i * 256 + j;
-  function add(i, j) {
-    const id = key(i, j);
-    if (!cells.has(id) && open(i / 20, j / 20))
-      cells.set(id, { i, j, p: new Vector3(i / 20, 0, j / 20), neighbors: [] });
-    return cells.get(id);
+  return open;
+}
+
+export function apartmentPaths(rooms, facing = []) {
+  const front = rowAccess(rooms);
+  const rear = rowAccess(facing);
+  const hallStart = hallCenter - hallWidth / 2 + 0.26;
+  function open(x, z) {
+    if (!facing.length) return front(x, z);
+    if (Math.abs(z - center) <= 1.5)
+      return x >= -12.1 && x <= 11.5 && (x < -3.85 || x > 3.25);
+    return z < center ? front(x, z) : rear(-0.6 - x, 2 * center - z);
   }
-  add(0, 0);
-  for (const cell of cells.values()) {
-    for (const [di, dj] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const next = add(cell.i + di, cell.j + dj);
-      if (next) cell.neighbors.push(next);
+  // A compact grid keeps six studios per floor affordable. Leave an empty
+  // border so the four neighboring indices never wrap into another row.
+  const width = 520;
+  const size = width * 410;
+  const cells = new Uint8Array(size);
+  const queue = new Int32Array(size);
+  const prev = new Int32Array(size);
+  const index = (x, z) => (Math.round(z * 20) + 60) * width + Math.round(x * 20) + 260;
+  const point = (id) => new Vector3((id % width - 260) / 20, 0, (Math.floor(id / width) - 60) / 20);
+  for (let i = 0; i < size; i++) cells[i] = +open((i % width - 260) / 20, (Math.floor(i / width) - 60) / 20);
+  const directions = [1, -1, width, -width];
+  function flood(start, end) {
+    prev.fill(-1);
+    prev[start] = 0;
+    queue[0] = start;
+    let count = 1;
+    for (let i = 0; i < count; i++) {
+      const id = queue[i];
+      if (id === end) break;
+      for (const d of directions) {
+        const next = id + d;
+        if (!cells[next] || prev[next] !== -1) continue;
+        prev[next] = id;
+        queue[count++] = next;
+      }
     }
+    return count;
   }
-  function nearest(point) {
-    let best,
-      distance = Infinity;
-    for (const cell of cells.values()) {
-      const d = cell.p.distanceToSquared(point);
+  const reachable = queue.slice(0, flood(index(0, 0)));
+  function nearest(p) {
+    let best, distance = Infinity;
+    for (const id of reachable) {
+      const dx = id % width - 260 - p.x * 20;
+      const dz = Math.floor(id / width) - 60 - p.z * 20;
+      const d = dx * dx + dz * dz;
       if (d < distance) {
         distance = d;
-        best = cell;
+        best = id;
+        if (d < 0.25) break;
       }
     }
     return best;
@@ -84,19 +108,10 @@ export function apartmentPaths(rooms) {
     if (clear(from, to)) return [to];
     const start = nearest(from),
       end = nearest(to);
-    const prev = new Map([[start, null]]);
-    const queue = [start];
-    for (const cell of queue) {
-      if (cell === end) break;
-      for (const next of cell.neighbors) {
-        if (prev.has(next)) continue;
-        prev.set(next, cell);
-        queue.push(next);
-      }
-    }
+    flood(start, end);
     // Keep only bends where a straight segment would cross an obstacle.
     const route = [to];
-    for (let cell = end; cell; cell = prev.get(cell)) route.push(cell.p);
+    for (let cell = end; cell > 0; cell = prev[cell]) route.push(point(cell));
     const points = [];
     let at = from;
     while (route.length) {
@@ -117,7 +132,11 @@ export function apartmentPaths(rooms) {
       const dx = end.x - start.x;
       if (Math.abs(dx) > 3 && Math.min(start.z, end.z) >= hallStart) {
         const direction = Math.sign(dx);
-        const lane = hallCenter + direction * 0.48;
+        const lane = (start.z < center ? hallCenter : 2 * center - hallCenter) + direction * 0.48;
+        if (Math.max(Math.abs(end.z - lane), Math.abs(start.z - lane)) > 1.8) {
+          start = end;
+          continue;
+        }
         points.splice(i, 0, new Vector3(start.x + direction, 0, lane), new Vector3(end.x - direction, 0, lane));
         break;
       }
@@ -125,5 +144,14 @@ export function apartmentPaths(rooms) {
     }
     return points;
   }
-  return { path, clear, snap: (p) => nearest(p).p, open };
+  return { path, clear, snap: (p) => point(nearest(p)), open };
+}
+
+export function reversePaths(paths) {
+  return {
+    path: (from, to) => paths.path(opposite(from), opposite(to)).map(opposite),
+    clear: (a, b) => paths.clear(opposite(a), opposite(b)),
+    snap: (p) => opposite(paths.snap(opposite(p))),
+    open: (x, z) => paths.open(-0.6 - x, 2 * center - z),
+  };
 }

@@ -21,8 +21,8 @@ const startingNeeds = {
 const actions = { Bladder: 'toilet', Hygiene: 'shower', Hunger: 'meal', Energy: 'lie' };
 const low = 20;
 
-export function residentNeeds(unit) {
-  const levels = { ...startingNeeds[unit] };
+export function residentNeeds(unit, initial = startingNeeds[unit]) {
+  const levels = { ...initial };
   return {
     levels,
     advance(seconds, sleeping = false) {
@@ -51,7 +51,7 @@ export function residentNeeds(unit) {
 }
 
 export function studioNeeds(resident) {
-  const state = residentNeeds(resident.unit);
+  const state = residentNeeds(resident.unit, resident.levels);
   const panel = resident.panel;
   const meters = new Map();
   for (const [name, , color, path] of definitions) {

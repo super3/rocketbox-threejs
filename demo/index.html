@@ -54,15 +54,20 @@
         .need svg{width:13px}
       }
       @media(max-width:354px){.need svg{display:none}.need{grid-template-columns:1fr auto}}
+      #unit{border:0;border-radius:16px;padding:4px 8px;background:#eeeae1;color:#254a44;font:600 13px system-ui;cursor:pointer}
+      @media(max-width:850px){#residents{top:57px}}
+      @media(max-width:420px){#residents button,#unit{padding:7px 5px;font-size:11px}}
+      @media(max-width:345px){#residents button,#unit{padding:7px 3px;font-size:10px}}
     </style>
   </head>
   <body>
     <div id="status" role="status">Loading apartments…</div>
     <nav id="residents" aria-label="Apartment views">
-      <button data-unit="0" aria-pressed="true">Building</button>
-      <button data-unit="101">101 · Leo</button>
-      <button data-unit="102">102 · Max</button>
-      <button data-unit="103">103 · Mia</button>
+      <button data-level="0">Outside</button>
+      <button data-level="1">Floor 1</button>
+      <button data-level="2">Floor 2</button>
+      <button data-level="3">Floor 3</button>
+      <select id="unit" aria-label="Focus apartment or view whole floor"></select>
     </nav>
     <a id="gallery-link" href="./gallery.html">Avatar Gallery</a>
     <div id="hud">

@@ -4,7 +4,9 @@ import { loadAvatar, loadClipSet } from 'rocketbox-threejs';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { studioActions } from './studio-actions.js';
 import { hallway } from './hallway.js';
-import { apartmentPaths } from './studio-path.js';
+import { buildingPlan, center, opposite } from './building.js';
+import { street, lobby } from './street.js';
+import { apartmentPaths, reversePaths } from './studio-path.js';
 import { furnish } from './furniture.js';
 
 async function start() {
@@ -17,33 +19,19 @@ async function start() {
   ]);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe1e6e8);
-  const rooms = [-8.2, 0, 8.2].map((x) => furnish(scene, x));
-  const building = {
-    texting: male.clipFor('phone_text', max),
-    paths: apartmentPaths(rooms),
-    floors: [...rooms.map((r) => r.floor), hallway(scene, rooms)],
-  };
+  const shell = street(scene);
   const template = document.querySelector('.needs');
-  const residents = [leo, max, mia].map((avatar, i) => {
-    const panel = template.cloneNode(true);
-    const name = ['Leo', 'Max', 'Mia'][i];
-    panel.querySelector('strong').textContent = name;
-    panel.querySelector('small').textContent = 'Apt ' + (101 + i);
-    panel.setAttribute('aria-label', name + ' – balance and needs');
-    template.before(panel);
-    scene.add(avatar.scene);
-    return { unit: 101 + i, avatar, clips: i === 2 ? female : male, panel, active: i === 1, room: rooms[i] };
-  });
-  template.remove();
-  building.residents = residents;
-  building.focus = frame;
+  const plans = buildingPlan(Number(new URLSearchParams(location.search).get('seed') ?? 42));
+  const models = [leo, max, mia];
   scene.add(new THREE.HemisphereLight(0xfffaff, 0xd6d3cf, 1.7));
   const sun = new THREE.DirectionalLight(0xfff6e9, 2.2);
   // Aim toward the open front so bathroom fixtures cannot project into the kitchen.
-  sun.position.set(-5, 14, -3.8);
+  sun.position.set(-6, 18, center - 6);
+  sun.target.position.z = center;
+  scene.add(sun.target);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 2048);
-  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 36 });
+  Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, far: 50 });
   sun.shadow.normalBias = 0.004;
   sun.shadow.radius = 4;
   scene.add(sun);
@@ -62,51 +50,139 @@ async function start() {
   controls.minDistance = 2;
   controls.maxDistance = 170;
   controls.maxPolarAngle = Math.PI / 2 - 0.025;
-  let view = 0;
+  const chooser = document.querySelector('#unit');
+  const canvas = renderer.domElement;
+  function buildFloor(plan, index) {
+    const level = index + 1;
+    const group = new THREE.Group();
+    scene.add(group);
+    const rows = [new THREE.Group(), new THREE.Group()];
+    group.add(...rows);
+    const rooms = plan.map((spec) => furnish(rows[+spec.back], spec));
+    const { floor, lift, stairs } = lobby(group, level);
+    const floors = [floor, ...rooms.map(r => r.floor), ...rows.map((row, i) => hallway(row, rooms.slice(i * 3, i * 3 + 3)))];
+    const signs = [];
+    rows[1].traverse(part => {
+      if (part.name === 'Unit number') signs.push(part);
+    });
+    const paths = apartmentPaths(rooms.slice(0, 3), rooms.slice(3));
+    const reverse = reversePaths(paths);
+    const residents = plan.map((spec, i) => {
+      const { unit, name, model, back, hue } = spec;
+      const row = rows[+back];
+      const avatar = models[model].clone();
+      if (hue !== undefined) avatar.scene.traverse((part) => {
+        if (!part.isSkinnedMesh || !part.material || !/cloth|shirt|body|outfit/i.test(part.material.name)) return;
+        part.material = part.material.clone();
+        part.material.color.setHSL(hue, 0.48, 0.78, THREE.SRGBColorSpace);
+      });
+      row.add(avatar.scene);
+      const panel = template.cloneNode(true);
+      panel.querySelector('strong').textContent = name;
+      panel.querySelector('small').textContent = 'Apt ' + unit;
+      panel.setAttribute('aria-label', name + ' – balance and needs');
+      template.before(panel);
+      return { ...spec, avatar, clips: model === 2 ? female : male, panel, active: false, room: rooms[i], row };
+    });
+    const building = {
+      texting: male.clipFor('phone_text', max), residents, floors, focus: frame, transit: [lift, ...stairs],
+      changeFloor: (part) => show(part === lift ? level % 3 + 1 : level === 3 ? 2 : level + 1),
+    };
+    for (const r of residents) {
+      r.update = studioActions(r.avatar, r.clips, r.room, camera, canvas, { ...building, paths: r.back ? reverse : paths }, r);
+    }
+    const rear = rows[1];
+    // Pose solvers use the original studio coordinates. Apply the half-turn
+    // to the whole row for rendering and picking, including carried objects.
+    function update(dt) {
+      rear.position.set(0, 0, 0);
+      rear.rotation.y = 0;
+      for (const r of residents) r.update(dt);
+      rear.position.set(-0.6, 0, 2 * center);
+      rear.rotation.y = Math.PI;
+    }
+    update(0);
+    return { group, residents, update, signs, selected: residents[1] };
+  }
+  const levels = plans.map(buildFloor);
+  template.remove();
+  let current, view = 0;
   function frame(unit) {
     view = unit;
-    const selected = residents.find((r) => r.unit === unit);
-    if (selected)
-      for (const r of residents) {
-        r.active = r === selected;
-        r.panel.hidden = !r.active;
-      }
-    for (const button of document.querySelectorAll('[data-unit]'))
-      button.setAttribute('aria-pressed', String(Number(button.dataset.unit) === unit));
-    const center = selected ? selected.avatar.scene.position.x : 0;
-    const closest = rooms.reduce((a, b) => (Math.abs(a.offset - center) < Math.abs(b.offset - center) ? a : b));
-    controls.target.set(closest.offset - 0.3, 0.35, 0.82);
-    const distance = selected ? Math.max(16.5, 18 / camera.aspect) : Math.max(18, 48 / camera.aspect);
-    camera.position.copy(controls.target).add(new THREE.Vector3(0, 1.25, 1).setLength(distance));
+    const selected = current?.residents.find(r => r.unit === unit);
+    if (selected) current.selected = selected;
+    if (current) for (const sign of current.signs) sign.rotation.z = selected?.back ? 0 : Math.PI;
+    for (const floor of levels) for (const r of floor.residents) {
+      r.active = current === floor && r === floor.selected;
+      r.panel.hidden = !r.active;
+    }
+    chooser.value = String(unit);
+    let direction = new THREE.Vector3(0, 2.7, 1);
+    let distance = Math.max(47, 51 / camera.aspect);
+    controls.target.set(-0.3, 0.3, center + 0.45);
+    if (!current) {
+      direction.set(1, 0.61, 0.82);
+      distance = Math.max(51, 72 / camera.aspect);
+      controls.target.set(3, 2.9, center);
+    } else if (selected) {
+      const p = selected.avatar.scene.position;
+      const location = selected.back ? opposite(p) : p;
+      const side = location.z > center ? -1 : 1;
+      controls.target.set(Math.round(location.x / 8.2) * 8.2 - 0.3, 0.35, center - side * 5.9);
+      if (Math.abs(location.z - center) < 4) controls.target.copy(location);
+      direction.set(0, 1.5, side);
+      distance = Math.max(17, 21 / camera.aspect);
+    }
+    camera.position.copy(controls.target).add(direction.setLength(distance));
     controls.update();
   }
+  function show(level) {
+    current = levels[level - 1];
+    shell.visible = !current;
+    for (const floor of levels) {
+      floor.group.visible = floor === current;
+      floor.group.matrixWorldAutoUpdate = floor === current;
+    }
+    for (const button of document.querySelectorAll('[data-level]'))
+      button.setAttribute('aria-pressed', String(Number(button.dataset.level) === level));
+    chooser.hidden = !current;
+    chooser.replaceChildren(new Option('All units', '0'));
+    if (current) for (const r of [...current.residents].sort((a, b) => a.unit - b.unit))
+      chooser.add(new Option(r.unit + ' · ' + r.name, String(r.unit)));
+    frame(0);
+  }
   document.querySelector('#residents').addEventListener('click', (e) => {
-    if (e.target.dataset.unit) frame(Number(e.target.dataset.unit));
+    if (e.target.dataset.level) show(Number(e.target.dataset.level));
   });
+  chooser.addEventListener('change', () => frame(Number(chooser.value)));
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     frame(view);
   }
-
-  document.getElementById('status').replaceWith(renderer.domElement);
-  for (const r of residents)
-    r.update = studioActions(r.avatar, r.clips, r.room, camera, renderer.domElement, building, r);
+  renderer.setSize(innerWidth, innerHeight);
+  document.getElementById('status').replaceWith(canvas);
+  show(1);
   resize();
   window.addEventListener('resize', resize);
-  const update = (dt) => {
-    for (const r of residents) r.update(dt);
-  };
   let last = performance.now();
+  let background = 0;
   renderer.setAnimationLoop((now) => {
-    update(THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1));
+    const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1);
     last = now;
+    background += dt;
+    current?.update(dt);
+    if (background >= 0.1) {
+      for (const floor of levels) if (floor !== current) floor.update(background);
+      background = 0;
+    }
     renderer.render(scene, camera);
   });
 }
 
 start().catch((error) => {
   console.error(error);
-  document.getElementById('status').textContent = 'Could not load the 3D scene. Check WebGL and the avatar files.';
+  const status = document.getElementById('status');
+  if (status) status.textContent = 'Could not load the 3D scene. Check WebGL and the avatar files.';
 });

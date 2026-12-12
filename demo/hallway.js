@@ -24,7 +24,7 @@ export function hallway(scene, rooms) {
     const diamond = box(0x516c6a, i * 0.5 - 0.3, 0.017, hallCenter, 0.21, 0.004, 0.21);
     diamond.rotation.y = Math.PI / 4;
   }
-  for (const { offset } of rooms) {
+  for (const { offset, unit } of rooms) {
     // Trace the cutaway front wall at floor level, leaving the entry flush.
     box(0xefe6d6, offset - 2.32, 0.02, 2.76, 3.88, 0.04, 0.12);
     box(0xefe6d6, offset + 2.34, 0.02, 2.76, 2.92, 0.04, 0.12);
@@ -41,10 +41,11 @@ export function hallway(scene, rooms) {
     ctx.fillStyle = '#fff1ce';
     ctx.font = 'bold 84px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(String(102 + Math.sign(offset)), 128, 94);
+    ctx.fillText(String(unit), 128, 94);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     const sign = new T.Mesh(new T.PlaneGeometry(0.96, 0.48), new T.MeshBasicMaterial({ map }));
+    sign.name = 'Unit number';
     sign.rotation.x = -Math.PI / 2;
     sign.position.set(offset + 0.25, 0.023, hallCenter);
     group.add(sign);

@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AnimationClip, Vector3, VectorKeyframeTrack } from 'three';
 import { residentNeeds } from './studio-needs.js';
-import { apartmentPaths } from './studio-path.js';
+import { buildingPlan, center, opposite } from './building.js';
+import { apartmentPaths, reversePaths } from './studio-path.js';
 import { walkingCycle, walkingCurve, steer } from './studio-walk.js';
 import { hallCenter, hallWidth } from './hallway.js';
 
 test('first actions are staggered before the phone timeout', () => {
-  const residents = [101, 102, 103].map(residentNeeds);
+  const residents = [101, 102, 103].map((unit) => residentNeeds(unit));
   for (const [seconds, expected] of [
     [0, [null, null, null]],
     [4, ['meal', null, null]],
@@ -99,4 +100,39 @@ test('opposing routes pass in distinct lanes and stay on walkable floor through 
 test('short moves along the hall do not detour or move the target', () => {
   const target = point(1, hallCenter);
   assert.deepEqual(paths.path(point(0, hallCenter), target), [target]);
+});
+
+test('seeded building has eighteen unique residents and preserves the first three units', () => {
+  const plan = buildingPlan();
+  assert.deepEqual(plan, buildingPlan(42));
+  assert.notDeepEqual(plan, buildingPlan(43));
+  assert.deepEqual(plan[0].slice(0, 3), buildingPlan(43)[0].slice(0, 3));
+  assert.deepEqual(plan[0].slice(0, 3).map(r => r.name), ['Leo', 'Max', 'Mia']);
+  assert.equal(new Set(plan.flat().map(r => r.name)).size, 18);
+  assert.equal(new Set(plan.flat().map(r => r.unit)).size, 18);
+  for (const floor of plan) {
+    assert.equal(floor.length, 6);
+    assert.equal(floor.filter(r => r.back).length, 3);
+    for (const r of floor) {
+      const needs = residentNeeds(r.unit, r.levels);
+      needs.advance(10);
+      assert.ok(Object.values(needs.levels).every(Number.isFinite));
+    }
+  }
+});
+
+test('both rows can cross the lobby while avoiding the lift and stairs', () => {
+  const building = apartmentPaths(rooms, rooms);
+  const reverse = reversePaths(building);
+  assert.ok(!building.open(0, center));
+  assert.ok(building.open(6, center));
+  for (const access of [building, reverse]) {
+    const start = point(0, 0.25);
+    const end = opposite(start);
+    assert.ok(access.snap(end).distanceTo(end) <= 0.025);
+    const route = access.path(start, end);
+    assert.ok(route.length > 2);
+    const curve = walkingCurve(start, route, access.clear);
+    assert.ok(curve.getSpacedPoints(500).every(p => access.open(p.x, p.z)));
+  }
 });

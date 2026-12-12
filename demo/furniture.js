@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export function furnish(scene, offset = 0) {
-  const left = offset < 0,
-    right = offset > 0;
+export function furnish(scene, { offset, layout, hue, unit }) {
+  const left = layout < 0,
+    right = layout > 0;
   const items = new T.Group();
   scene.add(items);
   const palette = left
@@ -41,6 +41,18 @@ export function furnish(scene, offset = 0) {
           0xeab45f: 0xe28a75,
         }
       : {};
+
+  if (hue !== undefined) {
+    const accent = (s, l, shift = 0) => new T.Color().setHSL(hue + shift, s, l, T.SRGBColorSpace);
+    [0x99412d, 0xad5038, 0xbd5839, 0xcf6946, 0xc66040].forEach((color, i) => {
+      palette[color] = accent(0.36, 0.32 + 0.055 * i);
+    });
+    palette[0x78a6a1] = accent(0.42, 0.7, 0.4);
+    palette[0x577e74] = accent(0.25, 0.4, 0.12);
+    palette[0x80a7a4] = accent(0.22, 0.72, 0.12);
+    palette[0xece2cd] = accent(0.32, 0.84, 0.45);
+    palette[0xeab45f] = accent(0.7, 0.62, 0.5);
+  }
 
   const wood = 0xa06540,
     trim = 0x603d2e,
@@ -323,16 +335,17 @@ export function furnish(scene, offset = 0) {
   }
   // Draw joints in the floor texture to avoid overlapping surfaces at shallow angles.
   const boards = document.createElement('canvas');
-  boards.width = 2050;
-  boards.height = 1415;
+  boards.width = 820;
+  boards.height = 566;
   const paint = boards.getContext('2d');
-  paint.fillStyle = '#d0c1ad';
-  paint.fillRect(0, 0, boards.width, boards.height);
+  paint.scale(0.4, 0.4);
+  paint.fillStyle = hue === undefined ? '#d0c1ad' : hue < 0.5 ? '#c7ae92' : '#e0d3bd';
+  paint.fillRect(0, 0, 2050, 1415);
   paint.fillStyle = '#b19e89';
   for (let row = 0; row < 23; row++) {
     const y = 35 + row * 60;
-    paint.fillRect(0, y, boards.width, 1);
-    for (let x = 125 + (row % 3) * 150; x < boards.width; x += 450) paint.fillRect(x, y, 1, 60);
+    paint.fillRect(0, y, 2050, 2);
+    for (let x = 125 + (row % 3) * 150; x < 2050; x += 450) paint.fillRect(x, y, 1, 60);
   }
   const map = new T.CanvasTexture(boards);
   map.colorSpace = T.SRGBColorSpace;
@@ -350,7 +363,7 @@ export function furnish(scene, offset = 0) {
   slab(plaster, 8.2, 2.45, 0.14, -0.3, 1.225, -2.83);
   slab(plaster, 0.14, 2.45, 5.52, -4.33, 1.225, 0);
   // The last studio has no neighboring wall to close its kitchen side.
-  if (right) slab(plaster, 0.14, 2.45, 3.16, 3.73, 1.225, -1.18);
+  if (offset > 0) slab(plaster, 0.14, 2.45, 3.16, 3.73, 1.225, -1.18);
   // The rear facade is exterior. Side walls are shared between units.
   slab(wood, 1.7, 1.13, 0.07, 1.56, 1.72, -2.71);
   for (const x of [1.16, 1.96]) slab(new T.MeshBasicMaterial({ color: 0xc6e9fa }), 0.75, 1, 0.025, x, 1.72, -2.66);
@@ -363,7 +376,7 @@ export function furnish(scene, offset = 0) {
   slab(tile, 0.12, wallHeight, 0.88, 1.36, wallHeight / 2, 0.96);
   slab(tile, 0.12, wallHeight, 0.46, 1.36, wallHeight / 2, 2.53);
   slab(tile, 0.12, 0.18, 0.9, 1.36, wallHeight - 0.09, 1.85);
-  if (right) slab(plaster, 0.14, 2.45 - wallHeight, 2.36, 3.73, (2.45 + wallHeight) / 2, 1.58);
+  if (offset > 0) slab(plaster, 0.14, 2.45 - wallHeight, 2.36, 3.73, (2.45 + wallHeight) / 2, 1.58);
   slab(tile, 0.14, wallHeight, 2.24, 3.73, wallHeight / 2, 1.64);
   slab(0xe6ece7, 2.38, 0.01, 2.24, 2.61, 0.005, 1.64);
   for (let i = 1; i < 8; i++) {
@@ -594,7 +607,7 @@ export function furnish(scene, offset = 0) {
   for (const y of [0.043, 0.064]) box(phone, 0x071421, 0.016, 0.016, 0.004, 0.025, y, 0.008);
   return {
     plate,
-    offset,
+    offset, layout, unit,
     floor,
     stove,
     pan,

@@ -107,6 +107,11 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       camera,
     );
     down = null;
+    const transit = ray.intersectObjects(building.transit, false)[0];
+    if (transit) {
+      building.changeFloor(transit.object);
+      return;
+    }
     const targets = [
       sofa,
       bed,
@@ -148,7 +153,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     }
     const floorHit = ray.intersectObjects(floors, false)[0];
     if (!obj && !floorHit) return;
-    let target = hit?.point || floorHit.point;
+    let target = resident.row.worldToLocal((hit?.point || floorHit.point).clone());
     let facing;
     if (obj === kitchen) {
       target = point(target.x, obj.position.z + 0.84);
