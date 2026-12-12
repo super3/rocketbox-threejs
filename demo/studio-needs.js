@@ -55,11 +55,21 @@ export function studioNeeds() {
     time.textContent = (hour % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
   }
   return {
-    bathroomAction() {
-      const bladder = meters.get('Bladder').value;
-      const hygiene = meters.get('Hygiene').value;
-      if (Math.min(bladder, hygiene) > 20) return null;
-      return bladder <= hygiene ? 'toilet' : 'shower';
+    nextAction(sleeping = false) {
+      const actions = { Bladder: 'toilet', Hygiene: 'shower', Hunger: 'meal', Energy: 'lie' };
+      let lowest = Infinity,
+        action = null;
+      for (const [name, value] of Object.entries(actions)) {
+        const level = meters.get(name).value;
+        if (level <= 20 && level < lowest && !(sleeping && name === 'Energy')) {
+          lowest = level;
+          action = value;
+        }
+      }
+      return action;
+    },
+    rested() {
+      return meters.get('Energy').value >= 100;
     },
     refill(name) {
       meters.get(name).value = 100;

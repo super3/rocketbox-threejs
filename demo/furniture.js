@@ -111,15 +111,30 @@ export function furnish(scene) {
   const fridge = place('Fridge', 2.97, -2.32, 0, 0.82, 0.78);
   const enamel = new T.MeshStandardMaterial({ color: 0x9bc4b6, roughness: 0.3 });
   box(fridge, 0x384443, 0.75, 0.12, 0.67, 0, 0.06, 0);
-  box(fridge, enamel, 0.83, 1.82, 0.68, 0, 0.98, -0.05, 0.075);
-  box(fridge, 0x3b534e, 0.79, 1.74, 0.05, 0, 0.98, 0.29);
+  box(fridge, enamel, 0.83, 1.82, 0.09, 0, 0.98, -0.345);
+  for (const x of [-0.38, 0.38]) box(fridge, enamel, 0.07, 1.82, 0.68, x, 0.98, -0.05);
+  box(fridge, enamel, 0.78, 0.64, 0.67, 0, 1.57, -0.05);
+  for (const y of [0.14, 0.49, 0.84, 1.24]) box(fridge, 0xe6efe9, 0.71, 0.045, 0.58, 0, y, 0);
+  for (const x of [-0.22, 0, 0.22]) {
+    box(fridge, 0xfdf1cd, 0.135, 0.22, 0.16, x, 0.63, 0.1);
+    box(fridge, 0x43829b, 0.135, 0.04, 0.16, x, 0.76, 0.1);
+    mesh(fridge, new T.SphereGeometry(0.079, 16, 12), 0xdb613e, x, 0.94, 0.14);
+    box(fridge, 0x83af62, 0.18, 0.12, 0.28, x, 0.23, 0.02);
+  }
+  const door = new T.Group();
+  door.position.set(0.41, 0, 0.35);
+  fridge.add(door);
+  const panel = new T.Group();
+  panel.position.copy(door.position).negate();
+  door.add(panel);
   for (const [h, y, handle] of [
     [1.205, 0.68, 1.09],
     [0.58, 1.59, 1.45],
   ]) {
-    box(fridge, enamel, 0.83, h, 0.15, 0, y, 0.36, 0.065);
+    const parent = y < 1 ? panel : fridge;
+    box(parent, enamel, 0.83, h, 0.15, 0, y, 0.36, 0.065);
     pipe(
-      fridge,
+      parent,
       steel,
       [
         [-0.29, handle - 0.105, 0.42],
@@ -423,5 +438,22 @@ export function furnish(scene) {
   mesh(shell, new T.CylinderGeometry(0.17, 0.18, 0.045), trim, -3.76, 0.023, 0.63);
   mesh(shell, new T.CylinderGeometry(0.019, 0.019, 1.52), brass, -3.76, 0.76, 0.63);
   mesh(shell, new T.CylinderGeometry(0.17, 0.26, 0.34, 40), 0xffe1a2, -3.76, 1.54, 0.63);
-  return { bed, sofa, sink, toilet, kitchen, fridge, shower, table };
+  const sandwich = new T.Group();
+  sandwich.name = 'Sandwich';
+  scene.add(sandwich);
+  sandwich.visible = false;
+  for (const [i, color] of [0xeab16a, 0x65a443, 0xd34c32, 0xffcd52, 0xf4c481].entries()) {
+    box(sandwich, color, 0.15, i === 0 || i === 4 ? 0.025 : 0.015, 0.138, 0, i * 0.019, 0, 0.008).rotation.y =
+      i % 2 ? 0.16 : 0;
+  }
+  const phone = new T.Group();
+  phone.name = 'Phone';
+  phone.visible = false;
+  scene.add(phone);
+  box(phone, 0x233040, 0.083, 0.164, 0.013, 0, 0, 0, 0.006);
+  box(phone, new T.MeshBasicMaterial({ color: 0x97d5ff }), 0.074, 0.149, 0.002, 0, 0, -0.007);
+  for (let i = 0; i < 4; i++)
+    box(phone, i % 2 ? 0x26846c : 0xffffff, 0.048, 0.019, 0.002, i % 2 ? 0.009 : -0.009, 0.046 - i * 0.031, -0.009);
+  for (const y of [0.043, 0.064]) box(phone, 0x071421, 0.016, 0.016, 0.004, 0.025, y, 0.008);
+  return { phone, door, sandwich, bed, sofa, sink, toilet, kitchen, fridge, shower, table };
 }

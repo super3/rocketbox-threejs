@@ -315,3 +315,89 @@ export function showering(avatar, shower) {
     },
   };
 }
+
+export function mealPose(avatar, { sandwich, kitchen, door }) {
+  const bone = (name) => avatar.getBone('Bip01 ' + name);
+  const arm = ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((name) => bone('R ' + name));
+  const saved = new Map();
+  const board = kitchen.position.clone().add(new Vector3(-0.21, 0.966, 0.06));
+  const up = new Vector3(0, 1, 0);
+  function reset() {
+    for (const [joint, q] of saved) joint.quaternion.copy(q);
+    saved.clear();
+  }
+  function pose(stage, t) {
+    sandwich.visible = ['prep', 'carry', 'eat'].includes(stage);
+    if (!stage) return;
+    const yaw = avatar.scene.rotation.y;
+    const offset = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(up, yaw);
+    const hold = world(bone('Pelvis')).add(offset(-0.14, 0.21, 0.34));
+    let target = hold.clone(),
+      weight = 1;
+    if (stage === 'open') {
+      target = door.localToWorld(new Vector3(-0.69, 1.09, 0.15));
+      weight = MathUtils.smoothstep(t, 0, 0.16) * (1 - MathUtils.smoothstep(t, 0.85, 1));
+    }
+    if (stage === 'prep') {
+      const lift = MathUtils.smoothstep(t, 0.78, 1);
+      sandwich.children.forEach((part, i) => {
+        part.visible = t >= i * 0.16;
+      });
+      sandwich.position.copy(board).lerp(hold, lift);
+      target
+        .copy(board)
+        .add(new Vector3(0.06, 0.13 + 0.045 * Math.cos(t * 10 * Math.PI), 0.12))
+        .lerp(hold, lift);
+      weight = MathUtils.smoothstep(t, 0, 0.15);
+    }
+    if (stage === 'eat') {
+      const bite = Math.sin(t * 3 * Math.PI) ** 4;
+      target.lerp(world(bone('Head')).add(offset(0, -0.085, 0.17)), bite);
+      sandwich.scale.setScalar(1 - 0.23 * Math.floor(t * 3 + 0.5));
+      weight = 1 - MathUtils.smoothstep(t, 0.87, 1);
+    }
+    if (stage === 'carry' || stage === 'eat') sandwich.position.copy(target);
+    sandwich.rotation.y = yaw;
+    const [upper, fore, hand, finger] = arm;
+    for (const joint of arm) saved.set(joint, joint.quaternion.clone());
+    const wrist = target.clone().add(offset(-0.052, -0.045, -0.05));
+    reach(upper, fore, hand, wrist, offset(-1, -0.6, 0.1), weight);
+    aim(hand, finger, world(hand).add(offset(0.04, 0.02, 0.1)), weight);
+  }
+  return { pose, reset };
+}
+
+// Reach into the right pocket, then hold the screen toward the face.
+export function phonePose(avatar, phone) {
+  const bone = (name) => avatar.getBone('Bip01 ' + name);
+  const arms = ['R', 'L'].map((side) => ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((n) => bone(side + ' ' + n)));
+  const head = bone('Head'),
+    pelvis = bone('Pelvis');
+  const saved = new Map();
+  function reset() {
+    for (const [joint, q] of saved) joint.quaternion.copy(q);
+    saved.clear();
+    phone.visible = false;
+  }
+  function pose(time, progress) {
+    for (const joint of [head, ...arms.flat()]) saved.set(joint, joint.quaternion.clone());
+    const lift = MathUtils.smoothstep(progress, 0.28, 1);
+    const pocket = world(pelvis).add(new Vector3(-0.18, 0.035, 0.13));
+    const scroll = Math.sin(time * 3.5);
+    const screen = world(pelvis).add(new Vector3(-0.025, 0.36 + 0.012 * Math.sin(time * 1.8), 0.36));
+    phone.position.lerpVectors(pocket, screen, lift);
+    phone.visible = progress > 0.28;
+    phone.rotation.set(0.52 * lift, 0, -0.1 + 0.08 * lift);
+    rotate(head, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.49 + 0.025 * scroll), lift);
+    arms.forEach(([upper, fore, hand, finger], i) => {
+      const side = i ? 1 : -1;
+      const weight = i ? MathUtils.smoothstep(progress, 0.55, 1) : MathUtils.smoothstep(progress, 0, 0.28);
+      const wrist = phone.position
+        .clone()
+        .add(new Vector3(side * 0.06, i ? 0.028 * scroll - 0.045 : -0.06, i ? -0.08 : -0.022));
+      reach(upper, fore, hand, wrist, new Vector3(side, -1, -0.25), weight);
+      aim(hand, finger, wrist.clone().add(new Vector3(-side * 0.038, 0.075, i ? 0.063 : 0.045)), weight);
+    });
+  }
+  return { pose, reset };
+}

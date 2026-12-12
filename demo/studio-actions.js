@@ -1,7 +1,7 @@
 import { studioNeeds } from './studio-needs.js';
 import { apartmentPaths } from './studio-path.js';
 import { walkingCurve, steer, turningArc } from './studio-walk.js';
-import { showering, bedTransfer, footPlants, handWashing, restingLimbs } from './studio-poses.js';
+import { phonePose, mealPose, showering, bedTransfer, footPlants, handWashing, restingLimbs } from './studio-poses.js';
 import { AvatarAnimator } from 'rocketbox-threejs';
 import { Vector2, Vector3, Raycaster, MathUtils, RingGeometry, Mesh, MeshBasicMaterial } from 'three';
 
@@ -33,10 +33,11 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     sit: point(sofa.position.x + 0.23, sofa.position.z + 0.71),
     lie: point(bed.position.x + 1.05, bed.position.z),
     toilet: point(toilet.position.x - 0.59, toilet.position.z),
+    meal: paths.snap(point(fridge.position.x - 0.36, fridge.position.z + 1.08)),
     shower: paths.snap(shower.position),
     wash: point(sink.position.x, sink.position.z + 0.58),
   };
-  const angles = { stand: 0, sit: 0, lie: quarterTurn, toilet: -quarterTurn, wash: Math.PI, shower: 0 };
+  const angles = { stand: 0, sit: 0, lie: quarterTurn, toilet: -quarterTurn, meal: Math.PI, wash: Math.PI, shower: 0 };
   const ring = new Mesh(
     new RingGeometry(0.104, 0.145, 48),
     new MeshBasicMaterial({ color: 0x116a66, depthWrite: false }),
@@ -45,7 +46,13 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
   body.parent.add(ring);
   let revision = 0;
   const needs = studioNeeds();
-  let atFridge = false;
+  const phone = phonePose(avatar, furniture.phone);
+  let phoneTime = 0,
+    phoneWeight = 0,
+    idleSince = null;
+  const food = mealPose(avatar, furniture);
+  let mealStage,
+    mealTime = 0;
   let current = 'stand';
   let requested = 'stand';
   const play = (clip, options = {}) => animator.play(clip, { fade: 0.16, restart: true, ...options });
@@ -102,21 +109,22 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       [body, 'stand'],
       [sink, 'wash'],
       [shower, 'shower'],
+      [fridge, 'meal'],
       [toilet, 'toilet'],
     ]).get(obj);
     if (action) {
-      select(requested === action && action !== 'wash' ? 'stand' : action);
+      select(requested === action && action !== 'wash' && !(action === 'meal' && current === 'sit') ? 'stand' : action);
       return;
     }
     const floorHit = ray.intersectObject(body.parent.getObjectByName('Apartment floor'))[0];
     if (!obj && !floorHit) return;
     let target = hit?.point || floorHit.point;
     let facing;
-    if (obj === kitchen || obj === fridge) {
+    if (obj === kitchen) {
       target = point(target.x, obj.position.z + 0.84);
       facing = Math.PI;
     }
-    atFridge = obj === fridge;
+
     marks.walk = paths.snap(target);
     angles.walk = facing;
     select('walk');
@@ -314,7 +322,50 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     }
   }
 
+  function* meal(ticket) {
+    const { door, sandwich } = furniture;
+    sandwich.scale.setScalar(1);
+    try {
+      mealStage = 'open';
+      mealTime = 0;
+      yield* step(3, (t) => {
+        mealTime = t;
+        door.rotation.y = 1.62 * ease((t - 0.12) / 0.26) * (1 - ease((t - 0.64) / 0.26));
+      });
+      mealStage = null;
+      if (ticket !== revision) return;
+      const counter = paths.snap(point(kitchen.position.x - 0.21, kitchen.position.z + 0.69));
+      yield* travel(counter, Math.PI, ticket);
+      if (ticket !== revision) return;
+      mealStage = 'prep';
+      mealTime = 0;
+      for (let elapsed = 0; elapsed < 4 && ticket === revision;) {
+        elapsed += yield;
+        mealTime = Math.min(1, elapsed / 4);
+      }
+      if (ticket !== revision) return;
+      mealStage = 'carry';
+      yield* travel(marks.sit, angles.sit, ticket);
+      if (ticket !== revision) return;
+      yield* lower('sit', false);
+      current = 'sit';
+      mealStage = 'eat';
+      mealTime = 0;
+      for (let elapsed = 0; elapsed < 7 && ticket === revision;) {
+        elapsed += yield;
+        mealTime = Math.min(1, elapsed / 7);
+      }
+      if (ticket === revision) needs.refill('Hunger');
+    } finally {
+      door.rotation.y = 0;
+      mealStage = null;
+      sandwich.visible = false;
+    }
+  }
+
   function* change() {
+    while (phoneWeight > 0) phoneWeight = Math.max(0, phoneWeight - (yield) / 1.2);
+    phoneTime = 0;
     if (current === 'lie') yield* lieDown(true);
     if (['lie', 'sit', 'toilet'].includes(current)) yield* lower(current, true);
     current = 'stand';
@@ -325,7 +376,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     } while (ticket !== revision);
     const next = requested;
     ring.visible = false;
-    if (['lie', 'sit', 'toilet'].includes(next)) {
+    if (next === 'meal') yield* meal(ticket);
+    else if (['lie', 'sit', 'toilet'].includes(next)) {
       yield* lower(next, false);
       if (next === 'lie') yield* lieDown(false);
       if (next === 'toilet' && automatic) {
@@ -348,21 +400,22 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       washing.pose(0, 0);
     }
     if (ticket === revision) {
-      if (next === 'walk' && atFridge) needs.refill('Hunger');
       if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
       if (next === 'toilet') needs.refill('Bladder');
     }
-    current = next;
+    if (next !== 'meal') current = next;
     completed = ticket;
-    if (ticket === revision && (automatic || next === 'shower')) {
-      if (next === 'stand') automatic = false;
-      else select(needs.bathroomAction() || 'stand', true);
+    if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
+      if (next === 'stand' || (next === 'meal' && !needs.nextAction())) automatic = false;
+      else select(needs.nextAction() || 'stand', true);
     }
   }
 
   let transition,
     completed = revision;
   return (dt) => {
+    phone.reset();
+    food.reset();
     resting.reset();
     transfer.reset();
     bedProgress = undefined;
@@ -379,18 +432,29 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       if (transition.next(dt).done) transition = null;
       if (!washing.active && !rinse.active) animator.mixer.update(0);
     }
+    food.pose(mealStage, mealTime);
     if (plant) plant();
     if (bedProgress !== undefined) transfer.pose(bedProgress);
     if (restWeight > 0) resting.pose(restWeight, MathUtils.smoothstep(bedProgress ?? 1, 0.78, 0.9));
     const pose = transition || revision !== completed ? 'moving' : current;
+    if (pose === 'sit') {
+      phoneTime += dt;
+      phoneWeight = Math.min(1, phoneWeight + dt / 1.2);
+    }
+    if (phoneWeight > 0) phone.pose(phoneTime, phoneWeight);
+    const standing = ['stand', 'walk', 'wash'].includes(pose);
+    if (!standing || idleSince === null) idleSince = performance.now();
     canvas.dataset.pose = pose;
     needs.update(pose === 'lie');
     if (!transition && completed === revision && performance.now() >= manualUntil) {
-      const action = needs.bathroomAction();
+      const sleeping = current === 'lie';
+      const action = needs.nextAction(sleeping);
+      if (sleeping && automatic && !needs.rested()) return;
+      if (sleeping && automatic && !action) select('stand', true);
       if (action) {
         if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
         else select(action, true);
-      }
+      } else if (standing && performance.now() - idleSince >= 30000) select('sit');
     }
   };
 }
