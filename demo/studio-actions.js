@@ -46,7 +46,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
   body.parent.add(ring);
   let revision = 0;
   const needs = studioNeeds();
-  const phone = phonePose(avatar, furniture.phone);
+  const phone = phonePose(avatar, furniture.phone, animator.bind(clips.clipFor('phone_text', avatar)));
   let phoneTime = 0,
     phoneWeight = 0,
     idleSince = null;

@@ -450,8 +450,8 @@ export function furnish(scene) {
   phone.name = 'Phone';
   phone.visible = false;
   scene.add(phone);
-  box(phone, 0x233040, 0.083, 0.164, 0.013, 0, 0, 0, 0.006);
-  box(phone, new T.MeshBasicMaterial({ color: 0x97d5ff }), 0.074, 0.149, 0.002, 0, 0, -0.007);
+  box(phone, 0x233040, 0.074, 0.152, 0.011, 0, 0, 0, 0.006);
+  box(phone, new T.MeshBasicMaterial({ color: 0x97d5ff }), 0.067, 0.14, 0.002, 0, 0, -0.007);
   for (let i = 0; i < 4; i++)
     box(phone, i % 2 ? 0x26846c : 0xffffff, 0.048, 0.019, 0.002, i % 2 ? 0.009 : -0.009, 0.046 - i * 0.031, -0.009);
   for (const y of [0.043, 0.064]) box(phone, 0x071421, 0.016, 0.016, 0.004, 0.025, y, 0.008);

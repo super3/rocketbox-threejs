@@ -367,12 +367,24 @@ export function mealPose(avatar, { sandwich, kitchen, door }) {
   return { pose, reset };
 }
 
-// Reach into the right pocket, then hold the screen toward the face.
-export function phonePose(avatar, phone) {
-  const bone = (name) => avatar.getBone('Bip01 ' + name);
-  const arms = ['R', 'L'].map((side) => ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((n) => bone(side + ' ' + n)));
-  const head = bone('Head'),
-    pelvis = bone('Pelvis');
+// Layer the texting arm over the couch clip. The standing take moves the
+// left arm to the hip, so leave that arm resting on the seated thigh.
+export function phonePose(avatar, phone, clip) {
+  const arm = clip.tracks
+    .filter((track) => /^Bip01_R_(Clavicle|UpperArm|Forearm|Hand|Finger\d+)\.quaternion$/.test(track.name))
+    .map((track) => ({
+      joint: avatar.scene.getObjectByName(track.name.split('.')[0]),
+      sample: track.createInterpolant(),
+    }));
+  const head = avatar.getBone('Bip01 Head');
+  const hand = avatar.getBone('Bip01 R Hand');
+  // Wrist orientation and device centre at 10s in the male texting take.
+  const reference = new Quaternion(-0.356474, -0.571836, -0.370595, 0.63921).normalize().invert();
+  const grip = new Vector3(0.04, 0.074, 0.108).applyQuaternion(reference);
+  const tilt = reference.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.52));
+  grip.add(new Vector3(0.0014, 0.0023, -0.0028).applyQuaternion(tilt));
+  const adjustment = new Vector3(-0.113, 0.239, 0.18);
+  tilt.multiply(new Quaternion().setFromAxisAngle(adjustment.clone().normalize(), adjustment.length()));
   const saved = new Map();
   function reset() {
     for (const [joint, q] of saved) joint.quaternion.copy(q);
@@ -380,24 +392,26 @@ export function phonePose(avatar, phone) {
     phone.visible = false;
   }
   function pose(time, progress) {
-    for (const joint of [head, ...arms.flat()]) saved.set(joint, joint.quaternion.clone());
-    const lift = MathUtils.smoothstep(progress, 0.28, 1);
-    const pocket = world(pelvis).add(new Vector3(-0.18, 0.035, 0.13));
-    const scroll = Math.sin(time * 3.5);
-    const screen = world(pelvis).add(new Vector3(-0.025, 0.36 + 0.012 * Math.sin(time * 1.8), 0.36));
-    phone.position.lerpVectors(pocket, screen, lift);
-    phone.visible = progress > 0.28;
-    phone.rotation.set(0.52 * lift, 0, -0.1 + 0.08 * lift);
-    rotate(head, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.49 + 0.025 * scroll), lift);
-    arms.forEach(([upper, fore, hand, finger], i) => {
-      const side = i ? 1 : -1;
-      const weight = i ? MathUtils.smoothstep(progress, 0.55, 1) : MathUtils.smoothstep(progress, 0, 0.28);
-      const wrist = phone.position
-        .clone()
-        .add(new Vector3(side * 0.06, i ? 0.028 * scroll - 0.045 : -0.06, i ? -0.08 : -0.022));
-      reach(upper, fore, hand, wrist, new Vector3(side, -1, -0.25), weight);
-      aim(hand, finger, wrist.clone().add(new Vector3(-side * 0.038, 0.075, i ? 0.063 : 0.045)), weight);
-    });
+    const lift = MathUtils.smoothstep(progress, 0, 1);
+    // Ping-pong through the sustained texting part, skipping the standing intro and outro.
+    const phase = 10 - 3.9 * Math.cos(time / 3.9);
+    for (const { joint, sample } of arm) {
+      saved.set(joint, joint.quaternion.clone());
+      joint.quaternion.slerp(new Quaternion().fromArray(sample.evaluate(phase)), lift);
+    }
+    saved.set(head, head.quaternion.clone());
+    rotate(head, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.52), lift);
+    const wrist = hand.getWorldQuaternion(new Quaternion());
+    phone.position.copy(grip).applyQuaternion(wrist).add(world(hand));
+    phone.quaternion.copy(wrist).multiply(tilt);
+    phone.visible = progress > 0.3;
+    // Ease the fingertips around the case, with the thumb on the touchscreen side.
+    for (const i of [0, 2, 3, 4]) {
+      const joint = avatar.getBone('Bip01 R Finger' + i);
+      const tip = avatar.getBone('Bip01 R Finger' + i + '2');
+      const delta = new Vector3(0, 0, i === 0 ? -0.022 : 0.012).applyQuaternion(phone.quaternion);
+      aim(joint, tip, world(tip).add(delta), lift);
+    }
   }
   return { pose, reset };
 }
