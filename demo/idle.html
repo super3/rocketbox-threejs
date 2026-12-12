@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Male Adult 01 · Studio Apartment</title>
+    <style>
+      body { margin: 0; background: #dedfe1; color: #393939; font: 16px system-ui; }
+      canvas { display: block; }
+      #status { position: fixed; inset: 45% 0 auto; text-align: center; }
+      #needs { position:fixed; bottom:max(14px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+        width:min(638px,94vw); box-sizing:border-box; padding:10px 14px; border-radius:15px;
+        background:#fffdf8f5; box-shadow:0 4px 18px #26353220; pointer-events:none; color:#293e3b; }
+      #needs:not([hidden]) {display:grid; grid-template-columns:auto repeat(4,1fr); gap:9px 17px}
+      .need {display:grid; grid-template-columns:auto 1fr auto; gap:5px; align-items:center; font:600 13px system-ui}
+      svg {width:16px; height:16px; stroke:var(--accent); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+      .value {font:600 12px system-ui; font-variant-numeric:tabular-nums; color:#50615e}
+      .track {grid-column:1/-1; height:6px; background:#e5e7e2; border-radius:8px; overflow:hidden}
+      .fill {height:100%; background:var(--accent); border-radius:inherit; transform-origin:left}
+      .low .fill {background:#c34334}
+      .low .value {color:#ab3124}
+      @media(max-width:690px){#needs{width:min(320px,94vw);padding:10px 13px} #needs:not([hidden]){grid-template-columns:1fr 1fr}}
+      @media(max-height:480px){#needs{padding:7px 12px} .need{gap:4px;font-size:12px} .track{height:5px}}
+      #hud {position:fixed; top:max(12px,env(safe-area-inset-top)); left:14px; padding:9px 14px;
+        display:flex; gap:10px; align-items:center; background:#fffdf8f5; border-radius:18px; color:#293e3b;
+        box-shadow:0 3px 12px #26353216; font:650 15px system-ui; font-variant-numeric:tabular-nums; pointer-events:none}
+      #day {font-size:12px; color:#426960; padding-right:10px; border-right:1px solid #ccd8d4}
+      #clock {display:flex; align-items:center; gap:10px}
+      #money {color:#247251; display:flex; align-items:center; font:700 15px system-ui; padding-right:15px; border-right:1px solid #ccd8d4}
+      @media(max-width:690px){#money{grid-column:1/-1; justify-content:center; border:0; padding:0; font-size:14px}}
+      @media(max-width:820px){#hint{display:none} #hud{left:50%;transform:translateX(-50%);white-space:nowrap}}
+    </style>
+  </head>
+  <body>
+    <div id="status" role="status">Loading avatar…</div>
+    <div id="hint" style="position:fixed;top:12px;width:100%;text-align:center;pointer-events:none;color:#31403e;font-size:14px"><span style="background:#fffcf7ed;padding:7px 13px;border-radius:18px">Tap to walk or interact · Drag to rotate</span></div>
+    <div id="hud">
+      <div id="clock" role="timer" aria-label="Game time"><span id="day">Day 1</span><span id="time">8:00 AM</span></div>
+    </div>
+    <section id="needs" aria-label="Personal balance and needs" hidden>
+      <output id="money" aria-label="Cash balance"></output>
+    </section>
+    <script type="module" src="./idle.js"></script>
+  </body>
+</html>

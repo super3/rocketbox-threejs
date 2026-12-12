@@ -1,0 +1,396 @@
+import { studioNeeds } from './studio-needs.js';
+import { apartmentPaths } from './studio-path.js';
+import { walkingCurve, steer, turningArc } from './studio-walk.js';
+import { showering, bedTransfer, footPlants, handWashing, restingLimbs } from './studio-poses.js';
+import { AvatarAnimator } from 'rocketbox-threejs';
+import { Vector2, Vector3, Raycaster, MathUtils, RingGeometry, Mesh, MeshBasicMaterial } from 'three';
+
+const ease = (t) => MathUtils.smoothstep(t, 0, 1);
+const point = (x, z) => new Vector3(x, 0, z);
+const quarterTurn = Math.PI / 2;
+
+export function studioActions(avatar, clips, furniture, camera, canvas) {
+  const { bed, sofa, toilet, sink, shower, fridge, kitchen, table } = furniture;
+  const paths = apartmentPaths(furniture);
+  const rinse = showering(avatar, shower);
+  const washing = handWashing(avatar, sink);
+  const transfer = bedTransfer(avatar, bed);
+  let bedProgress;
+  const resting = restingLimbs(avatar, bed);
+  let restWeight = 0;
+  const body = avatar.scene;
+  const animator = new AvatarAnimator(avatar);
+  const pelvis = avatar.getBone('Bip01 Pelvis');
+  const eyeBlinks = [...avatar.morphs.keys()].filter((name) => /EyeBlink/i.test(name));
+  const idle = clips.clipFor('idle_breathe', avatar);
+  const walk = clips.clipFor('walk', avatar);
+  const sit = clips.clipFor('sit_down_chair', avatar);
+  const seated = clips.clipFor('sit_chair_idle', avatar);
+  const home = point(0, 0.25);
+  // The chair clip carries the pelvis 46 cm back from the standing mark.
+  const marks = {
+    stand: home,
+    sit: point(sofa.position.x + 0.23, sofa.position.z + 0.71),
+    lie: point(bed.position.x + 1.05, bed.position.z),
+    toilet: point(toilet.position.x - 0.59, toilet.position.z),
+    shower: paths.snap(shower.position),
+    wash: point(sink.position.x, sink.position.z + 0.58),
+  };
+  const angles = { stand: 0, sit: 0, lie: quarterTurn, toilet: -quarterTurn, wash: Math.PI, shower: 0 };
+  const ring = new Mesh(
+    new RingGeometry(0.104, 0.145, 48),
+    new MeshBasicMaterial({ color: 0x116a66, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  body.parent.add(ring);
+  let revision = 0;
+  const needs = studioNeeds();
+  let atFridge = false;
+  let current = 'stand';
+  let requested = 'stand';
+  const play = (clip, options = {}) => animator.play(clip, { fade: 0.16, restart: true, ...options });
+  body.position.copy(home);
+  play(idle);
+  animator.update(0);
+  const feet = footPlants(avatar);
+  let plant;
+
+  let automatic = false;
+  let manualUntil = 0;
+  function select(action, auto = false) {
+    if (!auto && automatic) manualUntil = performance.now() + 10000;
+    automatic = auto;
+    revision++;
+    requested = action;
+    ring.visible = action === 'walk';
+    if (ring.visible) {
+      ring.position.copy(marks.walk);
+      ring.position.y = ground(marks.walk) + 0.046;
+    }
+  }
+  select(current);
+
+  // A tap picks the furniture. A drag or pinch belongs to OrbitControls.
+  const ray = new Raycaster();
+  let down;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = e.isPrimary && e.button === 0 ? new Vector2(e.clientX, e.clientY) : null;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (down && down.distanceTo(new Vector2(e.clientX, e.clientY)) > 6) down = null;
+  });
+  canvas.addEventListener('pointercancel', () => {
+    down = null;
+  });
+  canvas.addEventListener('pointerup', () => {
+    if (!down) return;
+    const rect = canvas.getBoundingClientRect();
+    ray.setFromCamera(
+      new Vector2(((down.x - rect.left) * 2) / rect.width - 1, 1 - ((down.y - rect.top) * 2) / rect.height),
+      camera,
+    );
+    down = null;
+    const targets = [sofa, bed, body, toilet, sink, shower, fridge, kitchen, table];
+    const hit = ray
+      .intersectObjects(targets, true)
+      .find((h) => h.object.material.depthWrite || h.object.parent === shower);
+    let obj = hit?.object;
+    while (obj && !targets.includes(obj)) obj = obj.parent;
+    const action = new Map([
+      [bed, 'lie'],
+      [sofa, 'sit'],
+      [body, 'stand'],
+      [sink, 'wash'],
+      [shower, 'shower'],
+      [toilet, 'toilet'],
+    ]).get(obj);
+    if (action) {
+      select(requested === action && action !== 'wash' ? 'stand' : action);
+      return;
+    }
+    const floorHit = ray.intersectObject(body.parent.getObjectByName('Apartment floor'))[0];
+    if (!obj && !floorHit) return;
+    let target = hit?.point || floorHit.point;
+    let facing;
+    if (obj === kitchen || obj === fridge) {
+      target = point(target.x, obj.position.z + 0.84);
+      facing = Math.PI;
+    }
+    atFridge = obj === fridge;
+    marks.walk = paths.snap(target);
+    angles.walk = facing;
+    select('walk');
+  });
+
+  // Each step is sampled on the render clock so clips and movement stay in sync.
+  function* step(seconds, sample) {
+    for (let elapsed = 0; elapsed < seconds;) {
+      elapsed += yield;
+      sample(Math.min(1, elapsed / seconds));
+    }
+  }
+  function ground(p) {
+    return Math.abs(p.x - shower.position.x) < 0.41 && Math.abs(p.z - shower.position.z) < 0.5 ? 0.077 : 0;
+  }
+
+  let strideSpeed = 0;
+  function* travel(to, facing, ticket) {
+    const from = body.position.clone().setY(0);
+    let route = paths.path(from, to);
+    const first = route[0].clone().sub(from);
+    const heading = body.rotation.y;
+    const delta = Math.atan2(first.x, first.z) - heading;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+    let motion;
+    if (first.length() > 0.04 && Math.abs(turn) > 0.73) {
+      const arc = first.length() > 0.55 && turningArc(from, heading, turn, paths);
+      if (arc) {
+        motion = play(walk, { inPlace: true, restart: false, fade: 0.15 });
+        const duration = Math.max(arc.length / 1.1, Math.abs(arc.angle) / 3.6);
+        const initial = Math.min(1, (strideSpeed * duration) / arc.length);
+        let previous = 0;
+        for (let elapsed = 0; elapsed < duration;) {
+          const dt = yield;
+          if (ticket !== revision) return;
+          elapsed += dt;
+          const t = Math.min(1, elapsed / duration);
+          const progress = t - (1 - initial) * t * (1 - t) ** 2;
+          const p = arc.point(progress);
+          p.y = MathUtils.damp(body.position.y, ground(p), 18, dt);
+          body.position.copy(p);
+          body.rotation.y = heading + arc.angle * progress;
+          strideSpeed = (arc.length * (progress - previous)) / Math.max(dt, 0.001);
+          motion.timeScale = strideSpeed / 1.012;
+          previous = progress;
+        }
+      } else {
+        // In a tight aisle step toward the path with alternating feet.
+        const steps = Math.ceil(Math.abs(turn) / quarterTurn);
+        const advance = Math.min(0.24, first.length() * 0.55);
+        const start = body.position.clone();
+        play(idle, { fade: 0.26, restart: false });
+        strideSpeed = 0;
+        for (let i = 0; i < steps; i++) {
+          const end = from.clone().addScaledVector(first, (advance * (i + 1)) / (steps * first.length()));
+          end.y = ground(end);
+          const land = feet.plan(end, heading + (turn * (i + 1)) / steps, turn);
+          yield* step(0.48, (t) => {
+            body.position.lerpVectors(start, end, ease(t));
+            body.rotation.y = heading + (turn * (i + ease(t))) / steps;
+            plant = () => land(t);
+          });
+          if (ticket !== revision) return;
+          start.copy(end);
+        }
+      }
+      from.copy(body.position).setY(0);
+      route = paths.path(from, to);
+    }
+    const curve = walkingCurve(from, route, paths.clear);
+    const length = curve.getLength();
+    let distance = 0,
+      speed = strideSpeed;
+    while (distance < length - 0.32 || (length > 0.001 && speed < 0.1)) {
+      const dt = yield;
+      if (ticket !== revision) return;
+      const look = curve.getPoint(Math.min(1, (distance + 0.22) / length)).sub(body.position);
+      const angle = Math.atan2(look.x, look.z);
+      steer(body, angle, dt);
+      const alignment = Math.max(0, Math.cos(angle - body.rotation.y));
+      const goal = 1.28 * alignment;
+      speed = MathUtils.damp(speed, goal, 9, dt);
+      strideSpeed = speed;
+      if (!motion && speed > 0.03 && length - distance - speed * dt > 0.32)
+        motion = play(walk, { inPlace: true, restart: false, fade: 0.2 });
+      if (motion) motion.timeScale = speed / 1.012;
+      distance = Math.min(length, distance + speed * dt);
+      const y = body.position.y;
+      body.position.copy(curve.getPoint(distance / length));
+      body.position.y = MathUtils.damp(y, ground(body.position), 18, dt);
+    }
+    strideSpeed = 0;
+    const destination = to.clone().setY(ground(to));
+    if (distance < length) {
+      const remaining = length - distance;
+      const startY = body.position.y;
+      const land = feet.plan(destination, body.rotation.y);
+      if (motion) motion.timeScale = 0.45;
+      play(idle, { fade: 0.38 });
+      yield* step(0.52, (t) => {
+        const progress = MathUtils.lerp(ease(t), 1 - (1 - t) ** 2, Math.min(1, (speed * 0.26) / remaining));
+        body.position.copy(curve.getPoint((distance + remaining * progress) / length));
+        body.position.y = MathUtils.lerp(startY, destination.y, ease(t));
+        plant = () => land(t);
+      });
+    } else play(idle, { fade: 0.18 });
+    body.position.copy(destination);
+    if (ticket !== revision) return;
+    if (facing !== undefined) {
+      const start = body.rotation.y;
+      const angle = Math.atan2(Math.sin(facing - start), Math.cos(facing - start));
+      const count = Math.ceil(Math.abs(angle) / quarterTurn);
+      for (let i = 0; i < count && Math.abs(angle) > 0.01; i++) {
+        const end = start + (angle * (i + 1)) / count;
+        const pivot = feet.plan(destination, end, angle);
+        yield* step(0.28 + Math.abs(angle / count) / 6, (t) => {
+          body.rotation.y = start + (angle * (i + ease(t))) / count;
+          plant = () => pivot(t);
+        });
+        if (ticket !== revision) return;
+      }
+      body.rotation.y = facing;
+    }
+  }
+
+  // Reverse the same sit clip to plant both feet on the same mark when rising.
+  function* lower(action, reverse) {
+    const mark = marks[action];
+    const onBed = action === 'lie';
+    const lift = onBed ? 0.127 : 0.023;
+    const motion = play(sit, { fade: reverse ? 0 : 0.12, loop: false });
+    motion.paused = true;
+    body.position.copy(mark);
+    // The first reverse frame must already match the seated end of the clip.
+    if (reverse) {
+      motion.time = sit.duration;
+      body.position.y = lift;
+    }
+    yield* step(sit.duration / 1.55, (t) => {
+      const phase = reverse ? 1 - t : t;
+      motion.time = sit.duration * phase;
+      body.position.y = lift * (onBed ? MathUtils.smoothstep(phase, 0.18, 0.56) : ease(phase / 0.47));
+      if (onBed) bedProgress = Math.min(0, phase - 0.18);
+    });
+    if (reverse) {
+      play(idle, { fade: 0 });
+      return;
+    }
+    if (onBed) body.position.x -= 0.46;
+    else if (action === 'toilet') body.position.x += 0.46;
+    else body.position.z -= 0.46;
+    play(seated, { fade: 0 });
+  }
+
+  // Lean toward the pillow in bed space before rolling from the side onto the back.
+  const anchor = new Vector3();
+  function recline(t) {
+    bedProgress = t;
+    const roll = MathUtils.smoothstep(t, 0.32, 0.88);
+    const lean = MathUtils.smoothstep(t, 0.12, 0.91);
+    restWeight = MathUtils.smoothstep(t, 0.78, 0.98);
+    body.rotation.set(-quarterTurn * lean, quarterTurn * (1 - roll), 0, 'XYZ');
+    body.position.set(0, 0, 0);
+    pelvis.getWorldPosition(anchor);
+    body.position.set(
+      bed.position.x + 0.59 - 0.32 * MathUtils.smoothstep(t, 0.15, 0.84),
+      0.718 + 0.025 * Math.sin(Math.PI * lean),
+      bed.position.z + 0.06 * roll,
+    );
+    body.position.sub(anchor);
+    for (const name of eyeBlinks) avatar.setMorph(name, ease((t - 0.75) * 4));
+  }
+  function* lieDown(reverse) {
+    const sitPose = play(seated, { fade: 0 });
+    sitPose.paused = true;
+    const breath = animator.mixer.clipAction(animator.bind(idle)).reset().setEffectiveWeight(0).play();
+    // Manually blend the two poses to lift the knees before extending the legs.
+    yield* step(2.55, (t) => {
+      const progress = reverse ? 1 - t : t;
+      const weight = MathUtils.smoothstep(progress, 0.24, 0.91);
+      sitPose.setEffectiveWeight(1 - weight);
+      breath.setEffectiveWeight(weight);
+      animator.mixer.update(0);
+      recline(progress);
+    });
+    const breathTime = breath.time;
+    breath.stop();
+    sitPose.setEffectiveWeight(1);
+    if (reverse) {
+      body.rotation.set(0, quarterTurn, 0, 'YXZ');
+    } else {
+      play(idle, { fade: 0 }).time = breathTime;
+      animator.mixer.update(0);
+      recline(1);
+    }
+  }
+
+  function* change() {
+    if (current === 'lie') yield* lieDown(true);
+    if (['lie', 'sit', 'toilet'].includes(current)) yield* lower(current, true);
+    current = 'stand';
+    let ticket;
+    do {
+      ticket = revision;
+      yield* travel(marks[requested], angles[requested], ticket);
+    } while (ticket !== revision);
+    const next = requested;
+    ring.visible = false;
+    if (['lie', 'sit', 'toilet'].includes(next)) {
+      yield* lower(next, false);
+      if (next === 'lie') yield* lieDown(false);
+      if (next === 'toilet' && automatic) {
+        let elapsed = 0;
+        while (elapsed < 4 && ticket === revision) elapsed += yield;
+      }
+    } else if (next === 'shower') {
+      let elapsed = 0;
+      while (elapsed < 10 && ticket === revision) {
+        elapsed += yield;
+        rinse.pose(elapsed, ease(elapsed / 0.8) * ease((10 - elapsed) / 0.8));
+      }
+      rinse.reset();
+    } else if (next === 'wash') {
+      let time = 0;
+      while (time < 5 && ticket === revision) {
+        time += yield;
+        washing.pose(time, ease(time / 0.6) * ease((5 - time) / 0.6));
+      }
+      washing.pose(0, 0);
+    }
+    if (ticket === revision) {
+      if (next === 'walk' && atFridge) needs.refill('Hunger');
+      if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
+      if (next === 'toilet') needs.refill('Bladder');
+    }
+    current = next;
+    completed = ticket;
+    if (ticket === revision && (automatic || next === 'shower')) {
+      if (next === 'stand') automatic = false;
+      else select(needs.bathroomAction() || 'stand', true);
+    }
+  }
+
+  let transition,
+    completed = revision;
+  return (dt) => {
+    resting.reset();
+    transfer.reset();
+    bedProgress = undefined;
+    feet.reset();
+    plant = null;
+    washing.reset();
+    rinse.reset();
+    if (!transition && completed !== revision) {
+      transition = change();
+      transition.next();
+    }
+    animator.update(dt);
+    if (transition) {
+      if (transition.next(dt).done) transition = null;
+      if (!washing.active && !rinse.active) animator.mixer.update(0);
+    }
+    if (plant) plant();
+    if (bedProgress !== undefined) transfer.pose(bedProgress);
+    if (restWeight > 0) resting.pose(restWeight, MathUtils.smoothstep(bedProgress ?? 1, 0.78, 0.9));
+    const pose = transition || revision !== completed ? 'moving' : current;
+    canvas.dataset.pose = pose;
+    needs.update(pose === 'lie');
+    if (!transition && completed === revision && performance.now() >= manualUntil) {
+      const action = needs.bathroomAction();
+      if (action) {
+        if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
+        else select(action, true);
+      }
+    }
+  };
+}

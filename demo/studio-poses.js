@@ -1,0 +1,317 @@
+import { LineSegments, LineBasicMaterial, BufferGeometry, Float32BufferAttribute } from 'three';
+import { CatmullRomCurve3, MathUtils, Vector3, Quaternion, CylinderGeometry, Mesh, MeshBasicMaterial } from 'three';
+
+const world = (bone) => bone.getWorldPosition(new Vector3());
+const rotate = (bone, q, weight) => {
+  const parent = bone.parent.getWorldQuaternion(new Quaternion());
+  const goal = parent.clone().invert().multiply(q).multiply(parent).multiply(bone.quaternion);
+  bone.quaternion.slerp(goal, weight);
+};
+function aim(bone, end, target, weight) {
+  const origin = world(bone);
+  rotate(
+    bone,
+    new Quaternion().setFromUnitVectors(world(end).sub(origin).normalize(), target.clone().sub(origin).normalize()),
+    weight,
+  );
+}
+
+// Solve the elbow triangle in world space, keeping the wrists beneath the spout.
+export function handWashing(avatar, sink) {
+  const bone = (name) => avatar.getBone('Bip01 ' + name);
+  const spine = bone('Spine1');
+  const head = bone('Head');
+  const arms = ['L', 'R'].map((side) =>
+    ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((name) => bone(side + ' ' + name)),
+  );
+  const stream = new Mesh(
+    new CylinderGeometry(0.007, 0.014, 0.207, 12),
+    new MeshBasicMaterial({ color: 0x86dcff, transparent: true, opacity: 0.8 }),
+  );
+  stream.position.set(0, 0.957, -0.04);
+  stream.visible = false;
+  sink.add(stream);
+  const original = new Map();
+  function reset() {
+    for (const [joint, rotation] of original) joint.quaternion.copy(rotation);
+    original.clear();
+  }
+  function pose(t, weight) {
+    stream.visible = weight > 0.75;
+    if (weight <= 0) return;
+    for (const joint of [spine, head, ...arms.flat()]) original.set(joint, joint.quaternion.clone());
+    const bend = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.65);
+    rotate(spine, bend, weight);
+    rotate(head, bend, 0.65 * weight);
+    arms.forEach(([upper, fore, hand, finger], i) => {
+      const side = i ? 1 : -1;
+      const rub = Math.sin(t * 10) * side;
+      const wrist = sink.localToWorld(new Vector3(side * 0.061, 0.974 + 0.014 * side, 0.061 + rub * 0.028));
+      const shoulder = world(upper),
+        elbow = world(fore);
+      const a = shoulder.distanceTo(elbow),
+        b = elbow.distanceTo(world(hand));
+      const axis = wrist.clone().sub(shoulder);
+      const distance = Math.min(a + b - 0.001, axis.length());
+      axis.normalize();
+      const along = (a * a - b * b + distance * distance) / (2 * distance);
+      const out = new Vector3(side, -0.8, 0.4);
+      out.addScaledVector(axis, -out.dot(axis)).normalize();
+      const target = shoulder
+        .addScaledVector(axis, along)
+        .addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+      aim(upper, fore, target, weight);
+      aim(fore, hand, wrist, weight);
+      aim(
+        hand,
+        finger,
+        sink.localToWorld(new Vector3(-side * 0.012, 0.95 + side * 0.012, -0.048 + rub * 0.028)),
+        weight,
+      );
+    });
+  }
+  return {
+    reset,
+    pose,
+    get active() {
+      return original.size > 0;
+    },
+  };
+}
+
+// Adjust the standing breath clip in the bed's frame. Keep the ankle and
+// wrist centers one shoe heel / palm thickness above the bedding.
+export function restingLimbs(avatar, bed) {
+  const sides = ['L', 'R'].map((side) =>
+    ['Thigh', 'Calf', 'Foot', 'UpperArm', 'Forearm', 'Hand', 'Finger2'].map((n) =>
+      avatar.getBone('Bip01 ' + side + ' ' + n),
+    ),
+  );
+  const normal = new Vector3(1, 0, 0);
+  const originals = new Map();
+  function lower(joint, end, height, weight) {
+    const start = world(joint),
+      offset = world(end).sub(start);
+    const angle =
+      Math.atan2(offset.y, offset.z) -
+      Math.asin(MathUtils.clamp((height - start.y) / Math.hypot(offset.y, offset.z), -1, 1));
+    originals.set(joint, joint.quaternion.clone());
+    rotate(joint, new Quaternion().setFromAxisAngle(normal, angle), weight);
+  }
+  const surface = bed.scale.y * 0.67;
+  return {
+    reset() {
+      for (const [bone, q] of originals) bone.quaternion.copy(q);
+      originals.clear();
+    },
+    pose(weight, pillow) {
+      // Support the head on the pillow without rotating the legs.
+      const spine = avatar.getBone('Bip01 Spine1');
+      originals.set(spine, spine.quaternion.clone());
+      rotate(spine, new Quaternion().setFromAxisAngle(normal, 0.16), pillow);
+      for (const [thigh, calf, foot, arm, fore, hand, finger] of sides) {
+        lower(thigh, calf, surface + 0.092, weight);
+        lower(calf, foot, surface + 0.075, weight);
+        lower(arm, fore, surface + 0.065, weight);
+        lower(fore, hand, surface + 0.046, weight);
+        lower(hand, finger, surface + 0.029, weight);
+      }
+    },
+  };
+}
+
+// Capture idle ankle offsets before walking. During a stop, only the swinging
+// foot travels toward its offset. The other ankle stays fixed in world space.
+export function footPlants(avatar) {
+  const legs = ['L', 'R'].map((side) => {
+    const [hip, knee, foot] = ['Thigh', 'Calf', 'Foot'].map((n) => avatar.getBone('Bip01 ' + side + ' ' + n));
+    return {
+      hip,
+      knee,
+      foot,
+      offset: world(foot).sub(avatar.scene.position),
+      rotation: foot.getWorldQuaternion(new Quaternion()),
+    };
+  });
+  const saved = new Map();
+  function reset() {
+    for (const [bone, q] of saved) bone.quaternion.copy(q);
+    saved.clear();
+  }
+  function plan(destination, yaw, turn = 0) {
+    const facing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw);
+    const steps = legs.map((leg) => ({
+      ...leg,
+      from: world(leg.foot),
+      start: leg.foot.getWorldQuaternion(new Quaternion()),
+      to: leg.offset.clone().applyQuaternion(facing).add(destination),
+      end: facing.clone().multiply(leg.rotation),
+    }));
+    // Finish the airborne step first. When both shoes are down, move
+    // the trailing shoe first, or lead a pivot with the outside step.
+    const [left, right] = steps;
+    const height = left.from.y - right.from.y;
+    if (
+      turn
+        ? turn < 0
+        : Math.abs(height) > 0.035
+          ? height < 0
+          : left.from.distanceTo(left.to) < right.from.distanceTo(right.to)
+    )
+      steps.reverse();
+    return (t) => {
+      steps.forEach(({ hip, knee, foot, from, start, to, end }, i) => {
+        for (const bone of [hip, knee, foot]) saved.set(bone, bone.quaternion.clone());
+        const u = MathUtils.smoothstep(t, i * 0.5, (i + 1) * 0.5);
+        const target = from.clone().lerp(to, u);
+        target.y += Math.min(0.065, from.distanceTo(to) * 0.35) * 4 * u * (1 - u);
+        // Ease the knee back to its natural angle between consecutive turn steps.
+        const weight = turn ? MathUtils.smoothstep(t, 0, 0.15) * (1 - MathUtils.smoothstep(t, 0.85, 1)) : 1;
+        reach(hip, knee, foot, target, new Vector3(0, 0, 1).applyQuaternion(avatar.scene.quaternion), weight);
+        foot.quaternion.copy(
+          foot.parent.getWorldQuaternion(new Quaternion()).invert().multiply(start.clone().slerp(end, u)),
+        );
+      });
+    };
+  }
+  return { plan, reset };
+}
+
+function reach(hip, knee, foot, target, forward, weight) {
+  const origin = world(hip),
+    joint = world(knee);
+  const a = origin.distanceTo(joint),
+    b = joint.distanceTo(world(foot));
+  const axis = target.clone().sub(origin);
+  const distance = Math.min(axis.length(), a + b - 0.0001);
+  axis.normalize();
+  const along = (a * a - b * b + distance * distance) / (2 * distance);
+
+  forward.addScaledVector(axis, -forward.dot(axis)).normalize();
+  const bend = origin
+    .addScaledVector(axis, along)
+    .addScaledVector(forward, Math.sqrt(Math.max(0, a * a - along * along)));
+  aim(hip, knee, bend, weight);
+  aim(knee, foot, target, weight);
+}
+
+// The shoes must clear the outside edge of the duvet before moving inward.
+// Stagger the ankles so the knees can fold while the left hand takes weight.
+export function bedTransfer(avatar, bed) {
+  const limb = (side, names) => names.map((name) => avatar.getBone('Bip01 ' + side + ' ' + name));
+  const arm = limb('L', ['UpperArm', 'Forearm', 'Hand']);
+  const legs = ['L', 'R'].map((side) => limb(side, ['Thigh', 'Calf', 'Foot']));
+  const paths = legs.map(
+    (_, i) =>
+      new CatmullRomCurve3(
+        [
+          [1.04, 0.11, i ? 0.15 : -0.09],
+          [i ? 1.02 : 1.09, 0.24, i ? 0.32 : 0],
+          [i ? 0.91 : 1.08, 0.49, i ? 0.55 : 0.22],
+          [i ? 0.81 : 0.94, 0.79, i ? 0.64 : 0.46],
+          [i ? 0.36 : 0.62, 0.755, i ? 0.72 : 0.67],
+          [i ? 0.13 : 0.37, 0.7, 0.85],
+        ].map((p) => new Vector3(...p).add(bed.position)),
+      ),
+  );
+  const originals = new Map();
+  function pose(t) {
+    // Clear the rising thigh with the free arm.
+    const raise = MathUtils.smoothstep(t, 0.16, 0.36) * (1 - MathUtils.smoothstep(t, 0.47, 0.68));
+    if (raise > 0) {
+      const upper = avatar.getBone('Bip01 R UpperArm');
+      originals.set(upper, upper.quaternion.clone());
+      rotate(upper, new Quaternion().setFromAxisAngle(new Vector3(-0.6, 0, 0.8), 0.39), raise);
+    }
+    const brace = MathUtils.smoothstep(t, 0, 0.2) * (1 - MathUtils.smoothstep(t, 0.65, 0.82));
+    if (brace > 0) {
+      for (const bone of arm) originals.set(bone, bone.quaternion.clone());
+      const release = MathUtils.smoothstep(t, 0.45, 0.74);
+      const wrist = bed.position.clone().add(new Vector3(0.56, 0.731, -0.32 + 0.39 * release));
+      reach(...arm, wrist, new Vector3(-1, 0.3, -0.2), brace);
+      const fingers = avatar.getBone('Bip01 L Finger2');
+      aim(arm[2], fingers, world(arm[2]).add(new Vector3(1 - release, -0.13, release)), brace);
+    }
+    const lift = MathUtils.smoothstep(t, -0.18, 0) * (1 - MathUtils.smoothstep(t, 0.69, 0.91));
+    if (lift > 0)
+      legs.forEach((leg, i) => {
+        for (const bone of leg) originals.set(bone, bone.quaternion.clone());
+        const phase = MathUtils.clamp((t - 0.1 + i * 0.05) / 0.81, 0, 1);
+        const swing = MathUtils.smoothstep(t, 0.05, 0.25);
+        const foot = leg[2];
+        const orientation = foot.getWorldQuaternion(new Quaternion());
+        const target = paths[i].getPoint(phase);
+        const planted = world(foot);
+        planted.y = i ? 0.11 : 0.105;
+        target.lerp(planted, 1 - swing);
+        const up = MathUtils.smoothstep(t, 0.22, 0.72);
+        reach(...leg, target, new Vector3(1 - up, up, 0.25 * swing), lift);
+        const flat = foot.parent.getWorldQuaternion(new Quaternion()).invert().multiply(orientation);
+        foot.quaternion.slerp(flat, 1 - swing);
+      });
+  }
+  function reset() {
+    for (const [bone, q] of originals) bone.quaternion.copy(q);
+    originals.clear();
+  }
+  return { pose, reset };
+}
+
+// Droplets fall in the shower's local frame, from the rain head to the tray.
+export function showering(avatar, shower) {
+  const geometry = new BufferGeometry();
+  const drops = new Float32BufferAttribute(new Float32Array(320 * 6), 3);
+  geometry.setAttribute('position', drops);
+  const spray = new LineSegments(
+    geometry,
+    new LineBasicMaterial({ color: 0x9cdeff, transparent: true, opacity: 0.79, depthWrite: false }),
+  );
+  spray.name = 'Running water';
+  spray.frustumCulled = false;
+  spray.visible = false;
+  spray.raycast = () => {};
+  shower.add(spray);
+  const head = avatar.getBone('Bip01 Head');
+  const arms = ['L', 'R'].map((side) =>
+    ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((part) => avatar.getBone('Bip01 ' + side + ' ' + part)),
+  );
+  const saved = new Map();
+  function reset() {
+    for (const [bone, q] of saved) bone.quaternion.copy(q);
+    saved.clear();
+    spray.visible = false;
+  }
+  function pose(t, weight) {
+    if (weight <= 0) return;
+    spray.visible = true;
+    for (let i = 0; i < drops.count / 2; i++) {
+      const angle = i * 2.39996;
+      const radius = Math.sqrt(((i % 41) + 1) / 41);
+      const f = (i * 0.41421356 + t * 1.75) % 1;
+      for (let j = 0; j < 2; j++) {
+        const fall = Math.min(1, 0.4 * f + 0.6 * f * f + j * 0.036);
+        const r = radius * (0.135 + fall * 0.235);
+        drops.setXYZ(i * 2 + j, -0.02 + r * Math.cos(angle), 1.995 - 1.925 * fall, r * Math.sin(angle));
+      }
+    }
+    drops.needsUpdate = true;
+    for (const bone of [head, ...arms.flat()]) saved.set(bone, bone.quaternion.clone());
+    rotate(head, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.21 + 0.08 * Math.sin(t * 3)), weight);
+    arms.forEach(([upper, fore, hand, finger], i) => {
+      const side = i ? -1 : 1;
+      const rub = Math.sin(t * 6 + i * Math.PI);
+      const hair = MathUtils.smoothstep(t, 0.7, 2) * (1 - MathUtils.smoothstep(t, 5, 6.4));
+      const wrist = avatar.scene.localToWorld(new Vector3(side * 0.075, 1.32 + rub * 0.055, 0.195));
+      wrist.lerp(world(head).add(new Vector3(side * 0.122, 0.085 + rub * 0.032, 0.075)), hair);
+      reach(upper, fore, hand, wrist, new Vector3(side, -0.4, 0.75), weight);
+      aim(hand, finger, wrist.clone().add(new Vector3(-side * 0.085, 0.05 * hair, -0.05)), weight);
+    });
+  }
+  return {
+    pose,
+    reset,
+    get active() {
+      return spray.visible;
+    },
+  };
+}

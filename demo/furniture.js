@@ -1,0 +1,427 @@
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+export function furnish(scene) {
+  const wood = 0xa06540,
+    trim = 0x603d2e,
+    porcelain = 0xffffff,
+    brass = 0xd59a55;
+  const steel = new T.MeshStandardMaterial({ color: 0xa6b2bd, roughness: 0.22, metalness: 0.38 });
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = shadowCanvas.height = 128;
+  const ctx = shadowCanvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, '#24191299');
+  gradient.addColorStop(1, '#24191200');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  const shadow = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(shadowCanvas),
+    transparent: true,
+    depthWrite: false,
+  });
+  function place(name, x, z, angle, width, depth) {
+    const group = new T.Group();
+    group.name = name;
+    group.position.set(x, 0, z);
+    group.rotation.y = angle;
+    const contact = new T.Mesh(new T.PlaneGeometry(width * 1.65, depth * 1.65), shadow);
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = 0.002;
+    group.add(contact);
+    scene.add(group);
+    return group;
+  }
+  function mesh(parent, geometry, finish, x, y, z) {
+    const obj = new T.Mesh(geometry, finish.isMaterial ? finish : new T.MeshStandardMaterial({ color: finish }));
+    obj.position.set(x, y, z);
+    obj.castShadow = obj.receiveShadow = true;
+    parent.add(obj);
+    return obj;
+  }
+  function box(parent, color, w, h, d, x, y, z, radius = 0.018) {
+    return mesh(parent, new RoundedBoxGeometry(w, h, d, 3, radius), color, x, y, z);
+  }
+  function pipe(parent, color, points, radius) {
+    const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
+    mesh(parent, new T.TubeGeometry(path, 32, radius, 12), color, 0, 0, 0);
+  }
+  function legs(parent, x, z) {
+    for (const a of [-x, x])
+      for (const b of [-z, z]) {
+        mesh(parent, new T.CylinderGeometry(0.045, 0.03, 0.18), trim, a, 0.09, b);
+      }
+  }
+
+  const bed = place('Bed', -2.87, -1.52, 0, 1.62, 2.2);
+  bed.scale.set(0.93, 0.93, 1.04);
+  legs(bed, 0.69, 0.89);
+  box(bed, wood, 1.65, 0.21, 2.16, 0, 0.25, 0);
+  box(bed, wood, 1.67, 1, 0.1, 0, 0.57, -1.06, 0.045);
+  box(bed, 0xe6c5a2, 1.54, 0.55, 0.08, 0, 0.73, -1, 0.04);
+  box(bed, 0xfff7e7, 1.57, 0.24, 2.02, 0, 0.46, 0, 0.08);
+  for (const x of [-0.38, 0.38]) box(bed, 0xfff9ef, 0.73, 0.21, 0.46, x, 0.67, -0.71, 0.105).rotation.x = 0.24;
+  box(bed, 0x477678, 1.63, 0.22, 1.53, 0, 0.56, 0.3, 0.1);
+  box(bed, 0x78a6a1, 1.65, 0.125, 0.29, 0, 0.665, -0.32, 0.06);
+
+  // A softly rippled silk runner wraps over both sides of the duvet.
+  const silk = new T.PlaneGeometry(2.16, 0.44, 100, 40);
+  const pos = silk.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      z = pos.getY(i);
+    const edge = Math.max(0, Math.abs(x) - 0.73);
+    const arc = Math.min(Math.PI / 2, edge / 0.1);
+    const ripple = 0.009 * Math.sin(43 * z + 3 * x) + 0.005 * Math.sin(72 * z - 5 * x);
+    pos.setXYZ(
+      i,
+      Math.sign(x) * (Math.min(0.73, Math.abs(x)) + (0.1 + ripple) * Math.sin(arc)),
+      (0.1 + ripple) * Math.cos(arc) - Math.max(0, edge - Math.PI * 0.05),
+      z,
+    );
+  }
+  silk.computeVertexNormals();
+  mesh(
+    bed,
+    silk,
+    new T.MeshPhysicalMaterial({
+      color: 0xda9145,
+      sheen: 1,
+      sheenColor: 0xffdd94,
+      roughness: 0.38,
+      side: T.DoubleSide,
+    }),
+    0,
+    0.59,
+    0.63,
+  );
+
+  const sofa = place('Couch', -2.29, 0.9, 0, 2.2, 0.96);
+  legs(sofa, 0.94, 0.35);
+  box(sofa, 0x99412d, 2.18, 0.24, 0.94, 0, 0.255, 0, 0.07);
+  box(sofa, 0xad5038, 2.18, 0.67, 0.23, 0, 0.55, -0.37, 0.09);
+  for (const s of [-1, 1]) {
+    box(sofa, 0xbd5839, 0.23, 0.55, 0.95, s * 1, 0.44, 0, 0.09);
+    box(sofa, 0xcf6946, 0.885, 0.195, 0.72, s * 0.445, 0.415, 0.11, 0.08);
+    box(sofa, 0xc66040, 0.89, 0.59, 0.24, s * 0.445, 0.715, -0.23, 0.11).rotation.x = -0.16;
+    const cushion = box(sofa, s < 0 ? 0xf4d7aa : 0xeab45f, 0.39, 0.39, 0.17, s * 0.71, 0.695, 0, 0.085);
+    cushion.rotation.set(-0.25, -s * 0.28, -s * 0.25);
+  }
+
+  const fridge = place('Fridge', 2.97, -2.32, 0, 0.82, 0.78);
+  const enamel = new T.MeshStandardMaterial({ color: 0x9bc4b6, roughness: 0.3 });
+  box(fridge, 0x384443, 0.75, 0.12, 0.67, 0, 0.06, 0);
+  box(fridge, enamel, 0.83, 1.82, 0.68, 0, 0.98, -0.05, 0.075);
+  box(fridge, 0x3b534e, 0.79, 1.74, 0.05, 0, 0.98, 0.29);
+  for (const [h, y, handle] of [
+    [1.205, 0.68, 1.09],
+    [0.58, 1.59, 1.45],
+  ]) {
+    box(fridge, enamel, 0.83, h, 0.15, 0, y, 0.36, 0.065);
+    pipe(
+      fridge,
+      steel,
+      [
+        [-0.29, handle - 0.105, 0.42],
+        [-0.29, handle - 0.08, 0.5],
+        [-0.29, handle + 0.08, 0.5],
+        [-0.29, handle + 0.105, 0.42],
+      ],
+      0.019,
+    );
+  }
+  box(fridge, steel, 0.17, 0.045, 0.02, 0.19, 1.71, 0.436);
+
+  // Turn a cross-section around the vertical axis for hollow ceramic fittings.
+  function ceramic(parent, profile, y, z, depth) {
+    const shape = new T.LatheGeometry(
+      profile.map((p) => new T.Vector2(...p)),
+      64,
+    );
+    const part = mesh(
+      parent,
+      shape,
+      new T.MeshStandardMaterial({ color: porcelain, roughness: 0.25, side: T.DoubleSide }),
+      0,
+      y,
+      z,
+    );
+    part.scale.z = depth;
+  }
+  const sink = place('Sink', 2.02, 0.86, 0, 0.97, 0.57);
+  legs(sink, 0.39, 0.2);
+  box(sink, wood, 0.94, 0.62, 0.55, 0, 0.45, 0);
+  for (const y of [0.32, 0.61]) {
+    box(sink, 0xc48c5f, 0.91, 0.275, 0.04, 0, y, 0.28);
+    box(sink, brass, 0.27, 0.025, 0.05, 0, y + 0.065, 0.32);
+  }
+  box(sink, 0xf5efe5, 1, 0.06, 0.62, 0, 0.79, 0);
+  ceramic(
+    sink,
+    [
+      [0, 0],
+      [0.16, 0],
+      [0.24, 0.04],
+      [0.29, 0.14],
+      [0.27, 0.14],
+      [0.215, 0.06],
+      [0.12, 0.025],
+      [0, 0.025],
+    ],
+    0.82,
+    0.05,
+    0.75,
+  );
+  mesh(sink, new T.CylinderGeometry(0.034, 0.034, 0.01), steel, 0, 0.847, 0.05);
+  pipe(
+    sink,
+    steel,
+    [
+      [0, 0.82, -0.22],
+      [0, 1.07, -0.22],
+      [0, 1.12, -0.13],
+      [0, 1.065, -0.04],
+    ],
+    0.019,
+  );
+  for (const x of [-0.13, 0.13]) box(sink, steel, 0.05, 0.09, 0.05, x, 0.86, -0.21);
+
+  // A skirted WC. The cistern rests on the rear bridge, and the porcelain
+  // rolls continuously from the outside of the bowl to the water line.
+  const toilet = place('Toilet', 3.25, 2.39, -Math.PI / 2, 0.48, 0.78);
+  box(toilet, porcelain, 0.275, 0.38, 0.255, 0, 0.19, -0.235, 0.055);
+  box(toilet, porcelain, 0.35, 0.09, 0.264, 0, 0.355, -0.238, 0.045);
+  box(toilet, porcelain, 0.415, 0.365, 0.175, 0, 0.565, -0.295, 0.042);
+  box(toilet, 0xd6dcdf, 0.414, 0.01, 0.173, 0, 0.741, -0.295);
+  box(toilet, porcelain, 0.426, 0.041, 0.19, 0, 0.762, -0.295, 0.016);
+  mesh(toilet, new T.CylinderGeometry(0.034, 0.034, 0.008, 32), steel, 0, 0.785, -0.295);
+  ceramic(
+    toilet,
+    [
+      [0, 0],
+      [0.158, 0],
+      [0.16, 0.023],
+      [0.145, 0.065],
+      [0.141, 0.148],
+      [0.147, 0.19],
+      [0.175, 0.236],
+      [0.193, 0.277],
+      [0.202, 0.34],
+      [0.202, 0.386],
+      [0.197, 0.396],
+      [0.151, 0.396],
+      [0.144, 0.385],
+      [0.139, 0.326],
+      [0.118, 0.275],
+      [0.087, 0.238],
+      [0, 0.238],
+    ],
+    0,
+    0.083,
+    1.29,
+  );
+  mesh(toilet, new T.CylinderGeometry(0.12, 0.12, 0.004, 48), 0x9dc5cf, 0, 0.275, 0.083).scale.z = 1.29;
+  ceramic(
+    toilet,
+    [
+      [0.142, 0],
+      [0.19, 0],
+      [0.199, 0.008],
+      [0.199, 0.023],
+      [0.191, 0.03],
+      [0.145, 0.03],
+      [0.136, 0.024],
+      [0.136, 0.006],
+      [0.142, 0],
+    ],
+    0.404,
+    0.083,
+    1.29,
+  );
+  for (const x of [-0.087, 0.087]) box(toilet, steel, 0.043, 0.041, 0.08, x, 0.413, -0.15);
+  // Oval lid hinged upright against the tank.
+  const lid = mesh(toilet, new T.SphereGeometry(1, 48, 32), porcelain, 0, 0.65, -0.164);
+  lid.scale.set(0.19, 0.242, 0.018);
+  lid.rotation.x = -0.09;
+
+  const plaster = 0xf3eadb,
+    oak = 0xc38d60,
+    green = 0x577e74;
+  // Cutaway apartment shell. The exposed edges end flush with the floor.
+  const shell = new T.Group();
+  scene.add(shell);
+  function slab(color, w, h, d, x, y, z) {
+    const part = mesh(shell, new T.BoxGeometry(w, h, d), color, x, y, z);
+    part.castShadow = false;
+    return part;
+  }
+  // Draw joints in the floor texture to avoid overlapping surfaces at shallow angles.
+  const boards = document.createElement('canvas');
+  boards.width = 2050;
+  boards.height = 1415;
+  const paint = boards.getContext('2d');
+  paint.fillStyle = '#d0c1ad';
+  paint.fillRect(0, 0, boards.width, boards.height);
+  paint.fillStyle = '#b19e89';
+  for (let row = 0; row < 23; row++) {
+    const y = 35 + row * 60;
+    paint.fillRect(0, y, boards.width, 1);
+    for (let x = 125 + (row % 3) * 150; x < boards.width; x += 450) paint.fillRect(x, y, 1, 60);
+  }
+  const map = new T.CanvasTexture(boards);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const thickness = 0.16;
+  const edge = new T.MeshStandardMaterial({ color: 0x9e8269 });
+  const surface = new T.MeshStandardMaterial({ map });
+  // BoxGeometry's third face is the top. Keep it level with the furniture.
+  const floor = new T.Mesh(new T.BoxGeometry(8.2, thickness, 5.66), [edge, edge, surface, edge, edge, edge]);
+  floor.position.set(-0.3, -thickness / 2, -0.07);
+  floor.receiveShadow = true;
+  floor.name = 'Apartment floor';
+  shell.add(floor);
+  floor.castShadow = false;
+  slab(plaster, 8.2, 2.45, 0.14, -0.3, 1.225, -2.83);
+  slab(plaster, 0.14, 2.45, 2.6, -4.33, 1.225, -1.46);
+  slab(wood, 0.055, 1.37, 1.68, -4.225, 1.54, -1.36);
+  for (const z of [-1.75, -0.97])
+    slab(new T.MeshBasicMaterial({ color: 0xdff3fc }), 0.025, 1.23, 0.735, -4.19, 1.54, z);
+  slab(oak, 0.2, 0.055, 1.81, -4.16, 0.86, -1.36);
+  slab(0x936749, 0.85, 0.013, 0.5, 0.26, 0.007, 2.31);
+  // Full-height bathroom perimeter with a 90 cm opening onto the hall.
+  const wallHeight = 2.24;
+  const tile = 0x80a7a4;
+  slab(tile, 2.5, wallHeight, 0.12, 2.55, wallHeight / 2, 0.46);
+  slab(tile, 0.12, wallHeight, 0.88, 1.36, wallHeight / 2, 0.96);
+  slab(tile, 0.12, wallHeight, 0.46, 1.36, wallHeight / 2, 2.53);
+  slab(tile, 0.12, 0.18, 0.9, 1.36, wallHeight - 0.09, 1.85);
+  slab(tile, 0.14, wallHeight, 2.24, 3.73, wallHeight / 2, 1.64);
+  slab(0xe6ece7, 2.38, 0.01, 2.24, 2.61, 0.005, 1.64);
+  for (let i = 1; i < 8; i++) {
+    const x = 1.42 + i * 0.28;
+    slab(0xb2c9c4, 0.008, 0.003, 2.24, x, 0.011, 1.64);
+    slab(0xb2c9c4, 2.38, 0.003, 0.008, 2.61, 0.011, 0.52 + i * 0.28);
+    slab(0xa3c3bf, 0.007, 2.24, 0.005, x, 1.12, 0.522);
+    slab(0xa3c3bf, 2.24, 0.007, 0.005, 2.54, i * 0.28, 0.522);
+  }
+  toilet.position.y = sink.position.y = 0.012;
+  toilet.scale.y = 1.14;
+  for (const [r, z, color] of [
+    [0.386, 0.55, brass],
+    [0.36, 0.566, 0xc5d9e2],
+  ]) {
+    mesh(shell, new T.CylinderGeometry(r, r, 0.026, 64), color, 2.02, 1.53, z).rotation.x = Math.PI / 2;
+  }
+  for (let i = 1; i < 8; i++) {
+    slab(0xa3c3bf, 0.005, 0.007, 2.24, 3.657, i * 0.28, 1.64);
+    slab(0xa3c3bf, 0.005, wallHeight, 0.007, 3.657, wallHeight / 2, 0.52 + i * 0.28);
+  }
+  pipe(
+    toilet,
+    brass,
+    [
+      [-0.44, 0.61, -0.408],
+      [-0.44, 0.61, -0.28],
+      [-0.27, 0.61, -0.28],
+    ],
+    0.012,
+  );
+  mesh(toilet, new T.CylinderGeometry(0.06, 0.06, 0.115, 32), porcelain, -0.35, 0.61, -0.28).rotation.z = Math.PI / 2;
+
+  // The mixer mounts to the back wall, with entry from the bath mat.
+  const shower = new T.Group();
+  shower.name = 'Shower';
+  shower.position.set(3.22, 0.012, 1.02);
+  shower.rotation.y = Math.PI / 2;
+  // Center the bath mat on the open end, 5 cm beyond the tray.
+  box(shower, green, 0.36, 0.016, 0.72, -0.73, 0.009, 0);
+  scene.add(shower);
+  const graphite = 0x344549;
+  box(shower, porcelain, 1, 0.058, 0.84, 0, 0.03, 0);
+  box(shower, 0xdde8e7, 0.93, 0.01, 0.765, 0, 0.059, 0);
+  box(shower, graphite, 0.06, 0.006, 0.52, 0.31, 0.065, 0);
+  for (let i = -3; i <= 3; i++) box(shower, steel, 0.055, 0.004, 0.008, 0.31, 0.069, i * 0.07);
+
+  box(shower, graphite, 0.07, 0.07, 0.32, 0.395, 1.02, 0);
+  for (const z of [-0.115, 0.115]) {
+    box(shower, steel, 0.1, 0.035, 0.038, 0.44, 1.02, z);
+    mesh(shower, new T.CylinderGeometry(0.041, 0.041, 0.048, 24), brass, 0.395, 1.02, z).rotation.x = Math.PI / 2;
+  }
+  box(shower, graphite, 0.035, 1.09, 0.035, 0.395, 1.59, 0);
+  box(shower, graphite, 0.11, 0.034, 0.034, 0.445, 1.88, 0);
+  box(shower, graphite, 0.45, 0.035, 0.035, 0.19, 2.126, 0);
+  box(shower, graphite, 0.036, 0.11, 0.036, -0.02, 2.077, 0);
+  mesh(shower, new T.CylinderGeometry(0.153, 0.153, 0.035, 48), graphite, -0.02, 2.02, 0);
+  mesh(shower, new T.CylinderGeometry(0.141, 0.141, 0.01, 48), steel, -0.02, 2, 0);
+  const glass = new T.MeshBasicMaterial({
+    color: 0x9ed9de,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  for (const z of [-0.405, 0.405]) {
+    const pane = mesh(shower, new T.PlaneGeometry(0.97, 1.93), glass, 0, 1.03, z);
+    pane.castShadow = false;
+    box(shower, graphite, 0.984, 0.018, 0.019, 0, 2, z);
+    box(shower, graphite, 0.984, 0.018, 0.019, 0, 0.069, z);
+    box(shower, graphite, 0.016, 1.94, 0.016, -0.483, 1.035, z);
+  }
+
+  // One continuous kitchen run with a worktop between hob and sink.
+  const kitchen = place('Kitchen', 0.65, -2.41, 0, 3.7, 0.65);
+  box(kitchen, trim, 3.65, 0.15, 0.55, 0, 0.075, 0);
+  box(kitchen, green, 3.7, 0.77, 0.6, 0, 0.485, 0);
+  box(kitchen, 0xfff8e9, 3.76, 0.06, 0.69, 0, 0.89, 0);
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 0.615;
+    box(kitchen, 0x608c80, 0.603, 0.733, 0.045, x, 0.479, 0.31, 0.01);
+    box(kitchen, brass, 0.19, 0.018, 0.035, x, 0.745, 0.346);
+    box(kitchen, plaster, 0.606, 0.61, 0.32, x, 1.91, -0.17);
+    box(kitchen, brass, 0.13, 0.016, 0.033, x, 1.67, 0.005);
+  }
+  box(kitchen, 0x262a30, 0.68, 0.02, 0.5, -1.25, 0.931, 0);
+  for (const x of [-1.41, -1.09])
+    for (const z of [-0.115, 0.115])
+      mesh(kitchen, new T.TorusGeometry(0.093, 0.006, 8, 40), 0x999999, x, 0.944, z).rotation.x = Math.PI / 2;
+  box(kitchen, steel, 0.72, 0.024, 0.43, 0.99, 0.932, 0);
+  box(kitchen, 0x536266, 0.63, 0.012, 0.35, 0.99, 0.943, 0);
+  pipe(
+    kitchen,
+    steel,
+    [
+      [0.99, 0.92, -0.25],
+      [0.99, 1.19, -0.25],
+      [0.99, 1.24, -0.13],
+      [0.99, 1.16, -0.045],
+    ],
+    0.018,
+  );
+  box(kitchen, oak, 0.49, 0.03, 0.31, -0.21, 0.936, 0.03, 0.015);
+
+  // Sleeping nook with a slatted screen and a framed landscape.
+  for (let i = 0; i < 11; i++) box(shell, oak, 0.085, 2.24, 0.06, -1.37, 1.12, -2.7 + i * 0.146, 0.008);
+  box(shell, wood, 0.12, 0.06, 1.59, -1.37, 2.25, -1.97);
+  box(shell, wood, 1.25, 0.83, 0.05, -2.86, 1.68, -2.72);
+  slab(0xffe7c5, 1.18, 0.76, 0.02, -2.86, 1.68, -2.68);
+  mesh(shell, new T.CircleGeometry(0.16, 48), 0xd77243, -2.69, 1.78, -2.664);
+  for (const [x, y, w, h, c] of [
+    [-3.05, 1.3, 0.39, 0.32, green],
+    [-2.67, 1.3, 0.39, 0.24, 0x34575a],
+  ]) {
+    const hill = mesh(shell, new T.CircleGeometry(1, 48, 0, Math.PI), c, x, y, c === green ? -2.65 : -2.64);
+    hill.scale.set(w, h, 1);
+  }
+  // Living room rug, coffee table and reading light.
+  box(shell, 0xece2cd, 3.05, 0.018, 2.02, -2.24, 0.011, 1.65);
+  for (const z of [0.8, 0.86, 2.44, 2.5]) slab(0x85665a, 2.98, 0.004, 0.024, -2.24, 0.022, z);
+  const table = place('Coffee table', -2.26, 2.24, 0, 1.14, 0.61);
+  for (const x of [-0.39, 0.39]) box(table, trim, 0.08, 0.34, 0.38, x, 0.19, 0);
+  box(table, oak, 1.22, 0.07, 0.6, 0, 0.39, 0, 0.035);
+  box(table, 0x34575a, 0.265, 0.045, 0.19, -0.26, 0.45, 0).rotation.y = 0.18;
+  box(table, 0xf5deb3, 0.21, 0.036, 0.15, -0.25, 0.49, 0).rotation.y = -0.13;
+  mesh(shell, new T.CylinderGeometry(0.17, 0.18, 0.045), trim, -3.76, 0.023, 0.63);
+  mesh(shell, new T.CylinderGeometry(0.019, 0.019, 1.52), brass, -3.76, 0.76, 0.63);
+  mesh(shell, new T.CylinderGeometry(0.17, 0.26, 0.34, 40), 0xffe1a2, -3.76, 1.54, 0.63);
+  return { bed, sofa, sink, toilet, kitchen, fridge, shower, table };
+}
