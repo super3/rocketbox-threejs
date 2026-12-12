@@ -10,7 +10,7 @@ const point = (x, z) => new Vector3(x, 0, z);
 const quarterTurn = Math.PI / 2;
 
 export function studioActions(avatar, clips, furniture, camera, canvas) {
-  const { bed, sofa, toilet, sink, shower, fridge, kitchen, table } = furniture;
+  const { stove, bed, sofa, toilet, sink, shower, fridge, kitchen, table } = furniture;
   const paths = apartmentPaths(furniture);
   const rinse = showering(avatar, shower);
   const washing = handWashing(avatar, sink);
@@ -33,11 +33,21 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     sit: point(sofa.position.x + 0.23, sofa.position.z + 0.71),
     lie: point(bed.position.x + 1.05, bed.position.z),
     toilet: point(toilet.position.x - 0.59, toilet.position.z),
+    cook: paths.snap(point(kitchen.position.x + stove.position.x, kitchen.position.z + 0.68)),
     meal: paths.snap(point(fridge.position.x - 0.36, fridge.position.z + 1.08)),
     shower: paths.snap(shower.position),
     wash: point(sink.position.x, sink.position.z + 0.58),
   };
-  const angles = { stand: 0, sit: 0, lie: quarterTurn, toilet: -quarterTurn, meal: Math.PI, wash: Math.PI, shower: 0 };
+  const angles = {
+    stand: 0,
+    sit: 0,
+    lie: quarterTurn,
+    toilet: -quarterTurn,
+    cook: Math.PI,
+    meal: Math.PI,
+    wash: Math.PI,
+    shower: 0,
+  };
   const ring = new Mesh(
     new RingGeometry(0.104, 0.145, 48),
     new MeshBasicMaterial({ color: 0x116a66, depthWrite: false }),
@@ -102,7 +112,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       .intersectObjects(targets, true)
       .find((h) => h.object.material.depthWrite || h.object.parent === shower);
     let obj = hit?.object;
-    while (obj && !targets.includes(obj)) obj = obj.parent;
+    while (obj && obj !== stove && !targets.includes(obj)) obj = obj.parent;
     const action = new Map([
       [bed, 'lie'],
       [sofa, 'sit'],
@@ -110,10 +120,15 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       [sink, 'wash'],
       [shower, 'shower'],
       [fridge, 'meal'],
+      [stove, 'cook'],
       [toilet, 'toilet'],
     ]).get(obj);
     if (action) {
-      select(requested === action && action !== 'wash' && !(action === 'meal' && current === 'sit') ? 'stand' : action);
+      select(
+        requested === action && action !== 'wash' && !(['meal', 'cook'].includes(action) && current === 'sit')
+          ? 'stand'
+          : action,
+      );
       return;
     }
     const floorHit = ray.intersectObject(body.parent.getObjectByName('Apartment floor'))[0];
@@ -322,26 +337,30 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     }
   }
 
-  function* meal(ticket) {
+  function* meal(ticket, grill) {
     const { door, sandwich } = furniture;
     sandwich.scale.setScalar(1);
     try {
-      mealStage = 'open';
+      if (!grill) {
+        mealStage = 'open';
+        mealTime = 0;
+        yield* step(3, (t) => {
+          mealTime = t;
+          door.rotation.y = 1.62 * ease((t - 0.12) / 0.26) * (1 - ease((t - 0.64) / 0.26));
+        });
+        mealStage = null;
+        if (ticket !== revision) return;
+        const counter = paths.snap(point(kitchen.position.x - 0.21, kitchen.position.z + 0.69));
+        yield* travel(counter, Math.PI, ticket);
+        if (ticket !== revision) return;
+      }
+      const duration = grill ? 9 : 4;
+      mealStage = grill ? 'cook' : 'prep';
+
       mealTime = 0;
-      yield* step(3, (t) => {
-        mealTime = t;
-        door.rotation.y = 1.62 * ease((t - 0.12) / 0.26) * (1 - ease((t - 0.64) / 0.26));
-      });
-      mealStage = null;
-      if (ticket !== revision) return;
-      const counter = paths.snap(point(kitchen.position.x - 0.21, kitchen.position.z + 0.69));
-      yield* travel(counter, Math.PI, ticket);
-      if (ticket !== revision) return;
-      mealStage = 'prep';
-      mealTime = 0;
-      for (let elapsed = 0; elapsed < 4 && ticket === revision;) {
+      for (let elapsed = 0; elapsed < duration && ticket === revision;) {
         elapsed += yield;
-        mealTime = Math.min(1, elapsed / 4);
+        mealTime = Math.min(1, elapsed / duration);
       }
       if (ticket !== revision) return;
       mealStage = 'carry';
@@ -376,7 +395,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
     } while (ticket !== revision);
     const next = requested;
     ring.visible = false;
-    if (next === 'meal') yield* meal(ticket);
+    if (next === 'meal' || next === 'cook') yield* meal(ticket, next === 'cook');
     else if (['lie', 'sit', 'toilet'].includes(next)) {
       yield* lower(next, false);
       if (next === 'lie') yield* lieDown(false);
@@ -403,7 +422,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas) {
       if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
       if (next === 'toilet') needs.refill('Bladder');
     }
-    if (next !== 'meal') current = next;
+    if (next !== 'meal' && next !== 'cook') current = next;
     completed = ticket;
     if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
       if (next === 'stand' || (next === 'meal' && !needs.nextAction())) automatic = false;

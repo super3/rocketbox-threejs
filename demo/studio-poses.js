@@ -316,7 +316,7 @@ export function showering(avatar, shower) {
   };
 }
 
-export function mealPose(avatar, { sandwich, kitchen, door }) {
+export function mealPose(avatar, { sandwich, kitchen, door, pan, spatula, steam }) {
   const bone = (name) => avatar.getBone('Bip01 ' + name);
   const arm = ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((name) => bone('R ' + name));
   const saved = new Map();
@@ -327,7 +327,8 @@ export function mealPose(avatar, { sandwich, kitchen, door }) {
     saved.clear();
   }
   function pose(stage, t) {
-    sandwich.visible = ['prep', 'carry', 'eat'].includes(stage);
+    pan.visible = stage === 'cook';
+    sandwich.visible = ['cook', 'prep', 'carry', 'eat'].includes(stage);
     if (!stage) return;
     const yaw = avatar.scene.rotation.y;
     const offset = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(up, yaw);
@@ -337,6 +338,35 @@ export function mealPose(avatar, { sandwich, kitchen, door }) {
     if (stage === 'open') {
       target = door.localToWorld(new Vector3(-0.69, 1.09, 0.15));
       weight = MathUtils.smoothstep(t, 0, 0.16) * (1 - MathUtils.smoothstep(t, 0.85, 1));
+    }
+    if (stage === 'cook') {
+      const lift = MathUtils.smoothstep(t, 0.85, 1);
+      const press = 0.5 + 0.5 * Math.cos(t * 10 * Math.PI);
+      sandwich.children.forEach((part) => {
+        part.visible = true;
+      });
+      sandwich.position
+        .copy(world(pan))
+        .add(new Vector3(0, 0.037, 0))
+        .lerp(hold, lift);
+      spatula.visible = t < 0.9;
+      spatula.position.set(0.028 * Math.sin(10 * Math.PI * t), 0.133 + 0.065 * press, 0.025);
+      spatula.rotation.x = -0.59;
+      target.copy(spatula.localToWorld(new Vector3(-0.052, 0.017, 0.205))).lerp(hold, lift);
+      weight = MathUtils.smoothstep(t, 0, 0.1);
+      const head = bone('Head');
+      saved.set(head, head.quaternion.clone());
+      rotate(head, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.42), weight * (1 - lift));
+      steam.forEach((puff, i) => {
+        const f = (t * 7 + i / steam.length) % 1;
+        puff.position.set(
+          0.094 * Math.cos(i * 2.4) + 0.03 * Math.sin(f * 5),
+          0.095 + 0.32 * f,
+          0.09 * Math.sin(i * 2.4),
+        );
+        puff.scale.setScalar(0.012 + 0.035 * f);
+        puff.material.opacity = 0.31 * Math.sin(f * Math.PI) * MathUtils.smoothstep(t, 0.1, 0.4) * (1 - lift);
+      });
     }
     if (stage === 'prep') {
       const lift = MathUtils.smoothstep(t, 0.78, 1);
@@ -362,7 +392,8 @@ export function mealPose(avatar, { sandwich, kitchen, door }) {
     for (const joint of arm) saved.set(joint, joint.quaternion.clone());
     const wrist = target.clone().add(offset(-0.052, -0.045, -0.05));
     reach(upper, fore, hand, wrist, offset(-1, -0.6, 0.1), weight);
-    aim(hand, finger, world(hand).add(offset(0.04, 0.02, 0.1)), weight);
+    const grip = stage === 'cook' ? offset(0.065, -0.015, 0.06) : offset(0.04, 0.02, 0.1);
+    aim(hand, finger, world(hand).add(grip), weight);
   }
   return { pose, reset };
 }

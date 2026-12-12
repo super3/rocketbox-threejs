@@ -395,10 +395,54 @@ export function furnish(scene) {
     box(kitchen, plaster, 0.606, 0.61, 0.32, x, 1.91, -0.17);
     box(kitchen, brass, 0.13, 0.016, 0.033, x, 1.67, 0.005);
   }
-  box(kitchen, 0x262a30, 0.68, 0.02, 0.5, -1.25, 0.931, 0);
-  for (const x of [-1.41, -1.09])
+  const stove = new T.Group();
+  stove.name = 'Stove';
+  stove.position.set(-1.25, 0, 0);
+  kitchen.add(stove);
+  box(stove, 0x262a30, 0.68, 0.02, 0.5, 0, 0.931, 0);
+  for (const x of [-0.16, 0.16])
     for (const z of [-0.115, 0.115])
-      mesh(kitchen, new T.TorusGeometry(0.093, 0.006, 8, 40), 0x999999, x, 0.944, z).rotation.x = Math.PI / 2;
+      mesh(stove, new T.TorusGeometry(0.093, 0.006, 8, 40), 0x999999, x, 0.944, z).rotation.x = Math.PI / 2;
+
+  const pan = new T.Group();
+  stove.add(pan);
+  pan.position.set(0.16, 0.95, 0.115);
+  pan.visible = false;
+  mesh(
+    pan,
+    new T.TorusGeometry(0.133, 0.009, 8, 48),
+    new T.MeshBasicMaterial({ color: 0xff5127 }),
+    0,
+    0,
+    0,
+  ).rotation.x = Math.PI / 2;
+  mesh(pan, new T.CylinderGeometry(0.132, 0.12, 0.017, 48), graphite, 0, 0.014, 0);
+  mesh(
+    pan,
+    new T.CylinderGeometry(0.146, 0.131, 0.04, 48, 1, true),
+    new T.MeshStandardMaterial({ color: 0x394049, side: T.DoubleSide }),
+    0,
+    0.039,
+    0,
+  );
+  box(pan, graphite, 0.26, 0.028, 0.042, -0.252, 0.045, 0);
+  const spatula = new T.Group();
+  pan.add(spatula);
+  box(spatula, steel, 0.067, 0.006, 0.09, 0, 0, 0);
+  box(spatula, wood, 0.027, 0.022, 0.23, 0, 0, 0.145);
+  const steam = Array.from({ length: 8 }, () =>
+    mesh(
+      pan,
+      new T.SphereGeometry(1, 10, 8),
+      new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
+      0,
+      0,
+      0,
+    ),
+  );
+  pan.traverse((obj) => {
+    obj.raycast = () => {};
+  });
   box(kitchen, steel, 0.72, 0.024, 0.43, 0.99, 0.932, 0);
   box(kitchen, 0x536266, 0.63, 0.012, 0.35, 0.99, 0.943, 0);
   pipe(
@@ -455,5 +499,5 @@ export function furnish(scene) {
   for (let i = 0; i < 4; i++)
     box(phone, i % 2 ? 0x26846c : 0xffffff, 0.048, 0.019, 0.002, i % 2 ? 0.009 : -0.009, 0.046 - i * 0.031, -0.009);
   for (const y of [0.043, 0.064]) box(phone, 0x071421, 0.016, 0.016, 0.004, 0.025, y, 0.008);
-  return { phone, door, sandwich, bed, sofa, sink, toilet, kitchen, fridge, shower, table };
+  return { stove, pan, spatula, steam, phone, door, sandwich, bed, sofa, sink, toilet, kitchen, fridge, shower, table };
 }
