@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 // Five-centimetre grid, with clearances for shoulders at walls and feet at low furniture.
-export function apartmentPaths({ bed, sofa, table, kitchen, fridge, toilet, sink, shower }) {
+export function apartmentPaths(rooms) {
   const obstacles = [];
   function block(x, z, w, d, pad = 0.25) {
     obstacles.push([x - w / 2 - pad, x + w / 2 + pad, z - d / 2 - pad, z + d / 2 + pad]);
@@ -9,26 +9,32 @@ export function apartmentPaths({ bed, sofa, table, kitchen, fridge, toilet, sink
   function furniture({ position: { x, z } }, w, d, pad) {
     block(x, z, w, d, pad);
   }
-  furniture(bed, 1.55, 2.32);
-  furniture(sofa, 2.23, 0.96, 0.215);
-  furniture(table, 1.22, 0.6, 0.2);
-  furniture(kitchen, 3.76, 0.69);
-  furniture(fridge, 0.83, 0.96);
-  furniture(toilet, 0.79, 0.46, 0.14);
-  furniture(sink, 1, 0.62);
-  block(-1.37, -1.97, 0.12, 1.59);
-  block(-3.76, 0.63, 0.42, 0.42);
-  block(2.55, 0.46, 2.5, 0.12);
-  block(1.36, 0.96, 0.12, 0.88);
-  block(1.36, 2.53, 0.12, 0.46);
-  for (const side of [-1, 1]) block(shower.position.x + side * 0.405, shower.position.z, 0.02, 1, 0.205);
-
+  for (const { offset, bed, sofa, table, kitchen, fridge, toilet, sink, shower } of rooms) {
+    if (offset < 0) block(offset - 1.13, 2.51, 0.8, 0.3);
+    if (offset > 0) block(offset - 3.87, -2.12, 0.47, 0.51);
+    furniture(bed, 1.55, 2.32);
+    furniture(sofa, offset < 0 ? 0.96 : 2.23, offset < 0 ? 2.23 : 0.96, 0.215);
+    furniture(table, offset < 0 ? 0.6 : offset > 0 ? 0.82 : 1.22, offset < 0 ? 1.22 : offset > 0 ? 0.82 : 0.6, 0.2);
+    furniture(kitchen, 3.76, 0.69);
+    furniture(fridge, 0.83, 0.96);
+    furniture(toilet, 0.79, 0.46, 0.14);
+    furniture(sink, 1, 0.62);
+    block(offset + -1.37, -1.97, 0.12, 1.59);
+    block(offset + -3.76, 0.63, 0.42, 0.42);
+    block(offset + 2.55, 0.46, 2.5, 0.12);
+    block(offset + 1.36, 0.96, 0.12, 0.88);
+    block(offset + 1.36, 2.53, 0.12, 0.46);
+    for (const side of [-1, 1]) block(shower.position.x + side * 0.405, shower.position.z, 0.02, 1, 0.205);
+  }
   function open(x, z) {
+    // Connect the three flood regions only at the entry mats.
+    if (z > 2.53) {
+      if (z >= 3.02) return x >= -11.8 && x <= 11.25 && z <= 4.25;
+      return rooms.some(({ offset }) => Math.abs(x - offset - 0.26) < 0.42);
+    }
     return (
-      x >= -4 &&
-      x <= 3.4 &&
       z >= -2.49 &&
-      z <= 2.53 &&
+      rooms.some(({ offset }) => x >= offset - 4 && x <= offset + 3.4) &&
       !obstacles.some(([left, right, back, front]) => x > left && x < right && z > back && z < front)
     );
   }

@@ -1,7 +1,47 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export function furnish(scene) {
+export function furnish(scene, offset = 0) {
+  const left = offset < 0,
+    right = offset > 0;
+  const items = new T.Group();
+  scene.add(items);
+  const palette = left
+    ? {
+        0xa06540: 0x75452e,
+        0xc38d60: 0x996742,
+        0x608c80: 0x435e79,
+        0x577e74: 0x415774,
+        0x99412d: 0x223753,
+        0xad5038: 0x324967,
+        0xbd5839: 0x355473,
+        0xcf6946: 0x49698a,
+        0xc66040: 0x425f80,
+        0x477678: 0x435671,
+        0x78a6a1: 0x92a9be,
+        0x80a7a4: 0x8498b1,
+        0xece2cd: 0xd6ae7d,
+        0xf3eadb: 0xe7dfd4,
+      }
+    : right
+      ? {
+          0xa06540: 0xbf916a,
+          0xc38d60: 0xe6b88f,
+          0x608c80: 0xb56e60,
+          0x577e74: 0x96544a,
+          0x99412d: 0x49674b,
+          0xad5038: 0x66816a,
+          0xbd5839: 0x769374,
+          0xcf6946: 0x8ba886,
+          0xc66040: 0x819b78,
+          0x477678: 0xaa5969,
+          0x78a6a1: 0xe6a2a0,
+          0x80a7a4: 0xc39986,
+          0xece2cd: 0xf2d9c8,
+          0xeab45f: 0xe28a75,
+        }
+      : {};
+
   const wood = 0xa06540,
     trim = 0x603d2e,
     porcelain = 0xffffff,
@@ -29,11 +69,14 @@ export function furnish(scene) {
     contact.rotation.x = -Math.PI / 2;
     contact.position.y = 0.002;
     group.add(contact);
-    scene.add(group);
+    items.add(group);
     return group;
   }
   function mesh(parent, geometry, finish, x, y, z) {
-    const obj = new T.Mesh(geometry, finish.isMaterial ? finish : new T.MeshStandardMaterial({ color: finish }));
+    const obj = new T.Mesh(
+      geometry,
+      finish.isMaterial ? finish : new T.MeshStandardMaterial({ color: palette[finish] ?? finish }),
+    );
     obj.position.set(x, y, z);
     obj.castShadow = obj.receiveShadow = true;
     parent.add(obj);
@@ -97,6 +140,14 @@ export function furnish(scene) {
   );
 
   const sofa = place('Couch', -2.29, 0.9, 0, 2.2, 0.96);
+  if (left) {
+    sofa.position.set(-3.61, 0, 1.32);
+    sofa.rotation.y = Math.PI / 2;
+  }
+  if (right) {
+    sofa.position.set(-2.27, 0, 2.17);
+    sofa.rotation.y = Math.PI;
+  }
   legs(sofa, 0.94, 0.35);
   box(sofa, 0x99412d, 2.18, 0.24, 0.94, 0, 0.255, 0, 0.07);
   box(sofa, 0xad5038, 2.18, 0.67, 0.23, 0, 0.55, -0.37, 0.09);
@@ -118,7 +169,7 @@ export function furnish(scene) {
   for (const x of [-0.22, 0, 0.22]) {
     box(fridge, 0xfdf1cd, 0.135, 0.22, 0.16, x, 0.63, 0.1);
     box(fridge, 0x43829b, 0.135, 0.04, 0.16, x, 0.76, 0.1);
-    mesh(fridge, new T.SphereGeometry(0.079, 16, 12), 0xdb613e, x, 0.94, 0.14);
+    if (x > 0) mesh(fridge, new T.SphereGeometry(0.079, 16, 12), 0xdb613e, x, 0.94, 0.14);
     box(fridge, 0x83af62, 0.18, 0.12, 0.28, x, 0.23, 0.02);
   }
   const door = new T.Group();
@@ -264,7 +315,7 @@ export function furnish(scene) {
     green = 0x577e74;
   // Cutaway apartment shell. The exposed edges end flush with the floor.
   const shell = new T.Group();
-  scene.add(shell);
+  items.add(shell);
   function slab(color, w, h, d, x, y, z) {
     const part = mesh(shell, new T.BoxGeometry(w, h, d), color, x, y, z);
     part.castShadow = false;
@@ -298,10 +349,10 @@ export function furnish(scene) {
   floor.castShadow = false;
   slab(plaster, 8.2, 2.45, 0.14, -0.3, 1.225, -2.83);
   slab(plaster, 0.14, 2.45, 2.6, -4.33, 1.225, -1.46);
-  slab(wood, 0.055, 1.37, 1.68, -4.225, 1.54, -1.36);
-  for (const z of [-1.75, -0.97])
-    slab(new T.MeshBasicMaterial({ color: 0xdff3fc }), 0.025, 1.23, 0.735, -4.19, 1.54, z);
-  slab(oak, 0.2, 0.055, 1.81, -4.16, 0.86, -1.36);
+  // The rear facade is exterior. Side walls are shared between units.
+  slab(wood, 1.7, 1.13, 0.07, 1.56, 1.72, -2.71);
+  for (const x of [1.16, 1.96]) slab(new T.MeshBasicMaterial({ color: 0xc6e9fa }), 0.75, 1, 0.025, x, 1.72, -2.66);
+  slab(oak, 1.78, 0.06, 0.23, 1.56, 1.15, -2.62);
   slab(0x936749, 0.85, 0.013, 0.5, 0.26, 0.007, 2.31);
   // Full-height bathroom perimeter with a 90 cm opening onto the hall.
   const wallHeight = 2.24;
@@ -350,7 +401,7 @@ export function furnish(scene) {
   shower.rotation.y = Math.PI / 2;
   // Center the bath mat on the open end, 5 cm beyond the tray.
   box(shower, green, 0.36, 0.016, 0.72, -0.73, 0.009, 0);
-  scene.add(shower);
+  items.add(shower);
   const graphite = 0x344549;
   box(shower, porcelain, 1, 0.058, 0.84, 0, 0.03, 0);
   box(shower, 0xdde8e7, 0.93, 0.01, 0.765, 0, 0.059, 0);
@@ -392,6 +443,7 @@ export function furnish(scene) {
     const x = (i - 2.5) * 0.615;
     box(kitchen, 0x608c80, 0.603, 0.733, 0.045, x, 0.479, 0.31, 0.01);
     box(kitchen, brass, 0.19, 0.018, 0.035, x, 0.745, 0.346);
+    if (i >= 3) continue;
     box(kitchen, plaster, 0.606, 0.61, 0.32, x, 1.91, -0.17);
     box(kitchen, brass, 0.13, 0.016, 0.033, x, 1.67, 0.005);
   }
@@ -475,13 +527,51 @@ export function furnish(scene) {
   box(shell, 0xece2cd, 3.05, 0.018, 2.02, -2.24, 0.011, 1.65);
   for (const z of [0.8, 0.86, 2.44, 2.5]) slab(0x85665a, 2.98, 0.004, 0.024, -2.24, 0.022, z);
   const table = place('Coffee table', -2.26, 2.24, 0, 1.14, 0.61);
-  for (const x of [-0.39, 0.39]) box(table, trim, 0.08, 0.34, 0.38, x, 0.19, 0);
-  box(table, oak, 1.22, 0.07, 0.6, 0, 0.39, 0, 0.035);
+  if (left) {
+    table.position.set(-2.21, 0, 1.32);
+    table.rotation.y = Math.PI / 2;
+    box(table, trim, 0.95, 0.3, 0.51, 0, 0.19, 0);
+    box(table, oak, 1.14, 0.06, 0.59, 0, 0.37, 0);
+    for (const x of [-0.25, 0.25]) box(table, brass, 0.14, 0.018, 0.03, x, 0.2, 0.26);
+    // Low bookcase beside the entry.
+    for (const x of [-1.51, -0.75]) box(shell, wood, 0.04, 0.84, 0.28, x, 0.42, 2.51);
+    for (const y of [0.05, 0.44, 0.84]) box(shell, oak, 0.8, 0.04, 0.3, -1.13, y, 2.51);
+    for (let i = 0; i < 9; i++)
+      box(
+        shell,
+        [green, 0xcb7753, 0xefe2ba][i % 3],
+        0.064,
+        0.25 + 0.045 * (i % 3),
+        0.19,
+        -1.43 + i * 0.07,
+        0.595 + 0.0225 * (i % 3),
+        2.51,
+      );
+  } else if (right) {
+    table.position.set(-2.27, 0, 0.81);
+    mesh(table, new T.CylinderGeometry(0.235, 0.28, 0.38, 36), oak, 0, 0.19, 0);
+    mesh(table, new T.CylinderGeometry(0.41, 0.41, 0.055, 48), 0xfff4e3, 0, 0.39, 0);
+    box(shell, oak, 0.47, 0.5, 0.51, -3.87, 0.25, -2.12);
+    mesh(shell, new T.CylinderGeometry(0.045, 0.08, 0.24), brass, -3.87, 0.62, -2.12);
+    mesh(shell, new T.CylinderGeometry(0.11, 0.17, 0.19), 0xffe1a2, -3.87, 0.81, -2.12);
+  } else {
+    for (const x of [-0.39, 0.39]) box(table, trim, 0.08, 0.34, 0.38, x, 0.19, 0);
+    box(table, oak, 1.22, 0.07, 0.6, 0, 0.39, 0, 0.035);
+  }
   box(table, 0x34575a, 0.265, 0.045, 0.19, -0.26, 0.45, 0).rotation.y = 0.18;
   box(table, 0xf5deb3, 0.21, 0.036, 0.15, -0.25, 0.49, 0).rotation.y = -0.13;
-  mesh(shell, new T.CylinderGeometry(0.17, 0.18, 0.045), trim, -3.76, 0.023, 0.63);
-  mesh(shell, new T.CylinderGeometry(0.019, 0.019, 1.52), brass, -3.76, 0.76, 0.63);
-  mesh(shell, new T.CylinderGeometry(0.17, 0.26, 0.34, 40), 0xffe1a2, -3.76, 1.54, 0.63);
+  if (!left) {
+    mesh(shell, new T.CylinderGeometry(0.17, 0.18, 0.045), trim, -3.76, 0.023, 0.63);
+    mesh(shell, new T.CylinderGeometry(0.019, 0.019, 1.52), brass, -3.76, 0.76, 0.63);
+    mesh(shell, new T.CylinderGeometry(0.17, 0.26, 0.34, 40), 0xffe1a2, -3.76, 1.54, 0.63);
+  }
+  for (const child of items.children) child.position.x += offset;
+  const plate = new T.Group();
+  plate.name = 'Dinner plate';
+  scene.add(plate);
+  mesh(plate, new T.CylinderGeometry(0.154, 0.123, 0.016, 48), porcelain, 0, 0, 0);
+  mesh(plate, new T.TorusGeometry(0.144, 0.009, 10, 48), 0xeff6f5, 0, 0.008, 0).rotation.x = Math.PI / 2;
+  mesh(plate, new T.TorusGeometry(0.128, 0.002, 8, 48), green, 0, 0.009, 0).rotation.x = Math.PI / 2;
   const sandwich = new T.Group();
   sandwich.name = 'Sandwich';
   scene.add(sandwich);
@@ -499,5 +589,24 @@ export function furnish(scene) {
   for (let i = 0; i < 4; i++)
     box(phone, i % 2 ? 0x26846c : 0xffffff, 0.048, 0.019, 0.002, i % 2 ? 0.009 : -0.009, 0.046 - i * 0.031, -0.009);
   for (const y of [0.043, 0.064]) box(phone, 0x071421, 0.016, 0.016, 0.004, 0.025, y, 0.008);
-  return { stove, pan, spatula, steam, phone, door, sandwich, bed, sofa, sink, toilet, kitchen, fridge, shower, table };
+  return {
+    plate,
+    offset,
+    floor,
+    stove,
+    pan,
+    spatula,
+    steam,
+    phone,
+    door,
+    sandwich,
+    bed,
+    sofa,
+    sink,
+    toilet,
+    kitchen,
+    fridge,
+    shower,
+    table,
+  };
 }

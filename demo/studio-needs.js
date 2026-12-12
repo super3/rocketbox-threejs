@@ -11,8 +11,8 @@ const definitions = [
   ],
 ];
 
-export function studioNeeds() {
-  const panel = document.getElementById('needs');
+export function studioNeeds(resident) {
+  const panel = resident.panel;
   const meters = new Map();
   for (const [name, minutes, color, path] of definitions) {
     const el = document.createElement('div');
@@ -29,13 +29,13 @@ export function studioNeeds() {
       el,
       fill: el.querySelector('.fill'),
       label: el.querySelector('.value'),
-      value: 100,
+      value: 100 - ((resident.unit - 101 + meters.size) % 4) * 5,
       rate: 100 / (60 * minutes),
     });
   }
-  panel.hidden = false;
+  panel.hidden = !resident.active;
   const balance = 1000;
-  panel.querySelector('#money').value = balance.toLocaleString('en-US', {
+  panel.querySelector('.money').value = balance.toLocaleString('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 0,
@@ -77,7 +77,7 @@ export function studioNeeds() {
     update(sleeping) {
       // Use elapsed time independently of the animation's frame-time cap.
       const now = performance.now();
-      updateClock(now);
+      if (resident.unit === 102) updateClock(now);
       const seconds = (now - last) / 1000;
       last = now;
       for (const [name, m] of meters) {
