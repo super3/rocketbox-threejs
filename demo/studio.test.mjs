@@ -1,3 +1,4 @@
+import { streetPaths, mark, stops, stairPoint } from './transit.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AnimationClip, Vector3, VectorKeyframeTrack } from 'three';
@@ -16,7 +17,10 @@ test('first actions are staggered before the phone timeout', () => {
     [7, ['meal', 'toilet', 'shower']],
   ]) {
     for (const resident of residents) resident.advance(seconds);
-    assert.deepEqual(residents.map((r) => r.nextAction()), expected);
+    assert.deepEqual(
+      residents.map((r) => r.nextAction()),
+      expected,
+    );
   }
 });
 
@@ -107,12 +111,15 @@ test('seeded building has eighteen unique residents and preserves the first thre
   assert.deepEqual(plan, buildingPlan(42));
   assert.notDeepEqual(plan, buildingPlan(43));
   assert.deepEqual(plan[0].slice(0, 3), buildingPlan(43)[0].slice(0, 3));
-  assert.deepEqual(plan[0].slice(0, 3).map(r => r.name), ['Leo', 'Max', 'Mia']);
-  assert.equal(new Set(plan.flat().map(r => r.name)).size, 18);
-  assert.equal(new Set(plan.flat().map(r => r.unit)).size, 18);
+  assert.deepEqual(
+    plan[0].slice(0, 3).map((r) => r.name),
+    ['Leo', 'Max', 'Mia'],
+  );
+  assert.equal(new Set(plan.flat().map((r) => r.name)).size, 18);
+  assert.equal(new Set(plan.flat().map((r) => r.unit)).size, 18);
   for (const floor of plan) {
     assert.equal(floor.length, 6);
-    assert.equal(floor.filter(r => r.back).length, 3);
+    assert.equal(floor.filter((r) => r.back).length, 3);
     for (const r of floor) {
       const needs = residentNeeds(r.unit, r.levels);
       needs.advance(10);
@@ -133,6 +140,46 @@ test('both rows can cross the lobby while avoiding the lift and stairs', () => {
     const route = access.path(start, end);
     assert.ok(route.length > 2);
     const curve = walkingCurve(start, route, access.clear);
-    assert.ok(curve.getSpacedPoints(500).every(p => access.open(p.x, p.z)));
+    assert.ok(curve.getSpacedPoints(500).every((p) => access.open(p.x, p.z)));
   }
+});
+
+test('street routes use the crossing in both directions and stay out of the pond', () => {
+  const outside = streetPaths();
+  assert.ok(!outside.open(20, center + 5));
+  assert.ok(!outside.open(35.7, center - 5.3));
+  for (const paths of [outside, reversePaths(outside)]) {
+    const local = (p) => (paths === outside ? p : opposite(p));
+    for (const [a, b] of [
+      [mark(14.7, -15), mark(40.5, 9)],
+      [mark(46, -11), mark(15, 12)],
+    ]) {
+      const from = local(a),
+        to = local(b);
+      const route = paths.path(from, to);
+      const samples = walkingCurve(from, route, paths.clear).getSpacedPoints(500);
+      assert.ok(samples.at(-1).distanceTo(to) < 0.001);
+      assert.ok(samples.every((p) => paths.open(p.x, p.z)));
+      assert.ok(samples.some((p) => Math.abs(local(p).x - 20) < 0.1));
+    }
+  }
+});
+
+test('ground floor routes reach the elevator, stair flights and exit around reception', () => {
+  const paths = apartmentPaths(rooms, rooms, true);
+  assert.ok(!paths.open(6.3, center - 0.3));
+  for (const stop of [stops.lift, stops.bottom, stops.landing, stops.exit]) {
+    assert.ok(paths.open(stop.x, stop.z));
+    assert.ok(paths.snap(stop).distanceTo(stop) < 0.04);
+    const curve = walkingCurve(stops.lift, paths.path(stops.lift, stop), paths.clear);
+    if (stop !== stops.lift) assert.ok(curve.getSpacedPoints(300).every((p) => paths.open(p.x, p.z)));
+  }
+});
+
+test('the switchback meets on the same landing between floors', () => {
+  const up = stairPoint(8, true);
+  const down = stairPoint(8, false);
+  assert.equal(up.y - down.y, 2.56);
+  assert.equal(up.x, down.x);
+  assert.ok(up.z < center && down.z > center);
 });

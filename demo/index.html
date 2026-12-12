@@ -58,16 +58,38 @@
       @media(max-width:850px){#residents{top:57px}}
       @media(max-width:420px){#residents button,#unit{padding:7px 5px;font-size:11px}}
       @media(max-width:345px){#residents button,#unit{padding:7px 3px;font-size:10px}}
+      #travel{position:fixed;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 87px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:#fffdf8f5;border-radius:20px;padding:4px;box-shadow:0 4px 18px #26353220;white-space:nowrap}
+      #travel button{background:#e5efea;color:#245149;cursor:pointer;border:0;padding:7px 10px;border-radius:16px;font:600 12px system-ui}
+      #travel button:hover{color:white;background:#28554d}
+      #location{font:650 12px system-ui;color:#244c45;margin:0 8px}
+      #travel button:disabled{opacity:0.52;cursor:wait}
+      #trip-menu{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);background:#fffdf8;border-radius:20px;padding:5px;box-shadow:0 3px 14px #26353225}
+      #trip-menu button{margin:0 2px}
+      @media(max-width:1030px){#residents{top:56px}}
+      @media(max-width:570px){#residents{flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}#residents button,#unit{font-size:11px;padding:6px}#location{display:none}#travel button{padding:7px 6px;font-size:11px}}
+      @media(max-width:360px){#travel button{font-size:10px;padding:7px 4px}}
     </style>
   </head>
   <body>
     <div id="status" role="status">Loading apartments…</div>
     <nav id="residents" aria-label="Apartment views">
       <button data-level="0">Outside</button>
+      <button data-level="0" data-mode="park">Park</button>
+      <button data-level="1" data-mode="lobby">Lobby</button>
       <button data-level="1">Floor 1</button>
       <button data-level="2">Floor 2</button>
       <button data-level="3">Floor 3</button>
       <select id="unit" aria-label="Focus apartment or view whole floor"></select>
+    </nav>
+    <nav id="travel" aria-label="Send selected resident">
+      <span id="location"></span>
+      <button data-trip="lift">Elevator</button>
+      <button data-trip="stairs">Stairs</button>
+      <button data-trip="lobby">Lobby</button>
+      <button data-trip="outside">Go out</button>
+      <button data-trip="park">Park</button>
+      <button data-trip="home">Home</button>
+      <div id="trip-menu" hidden></div>
     </nav>
     <a id="gallery-link" href="./gallery.html">Avatar Gallery</a>
     <div id="hud">

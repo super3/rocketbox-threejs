@@ -202,7 +202,19 @@ export function footPlants(avatar) {
       });
     };
   }
-  return { plan, reset, support };
+  function climb(at, k, u) {
+    const facing = avatar.scene.quaternion;
+    legs.forEach(({ hip, knee, foot, offset, rotation }, i) => {
+      for (const bone of [hip, knee, foot]) saved.set(bone, bone.quaternion.clone());
+      const moving = i === k % 2;
+      const target = moving ? at(Math.max(0, k - 1)).lerp(at(k + 1), MathUtils.smoothstep(u, 0, 1)) : at(k);
+      if (moving) target.y += 0.17 * Math.sin(u * Math.PI);
+      target.add(offset.clone().applyQuaternion(facing));
+      reach(hip, knee, foot, target, new Vector3(0, 0, 1).applyQuaternion(facing), 1);
+      foot.quaternion.copy(knee.getWorldQuaternion(new Quaternion()).invert().multiply(facing).multiply(rotation));
+    });
+  }
+  return { plan, reset, support, climb };
 }
 
 function reach(hip, knee, foot, target, forward, weight) {

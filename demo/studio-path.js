@@ -44,26 +44,37 @@ function rowAccess(rooms) {
   return open;
 }
 
-export function apartmentPaths(rooms, facing = []) {
+export function apartmentPaths(rooms, facing = [], lobby = false) {
   const front = rowAccess(rooms);
   const rear = rowAccess(facing);
   const hallStart = hallCenter - hallWidth / 2 + 0.26;
   function open(x, z) {
+    if (lobby) {
+      const dz = z - center;
+      if (x > 4.2 && x < 8.6 && dz > -1.65 && dz < 0.36) return false;
+      if (x >= 8.2 && x < 11.28 && dz > -1.89 && dz < -0.39) return false;
+      if (x > 11.03 && Math.abs(dz) > 0.5 && Math.abs(dz) < 1.56) return false;
+    }
     if (!facing.length) return front(x, z);
-    if (Math.abs(z - center) <= 1.5)
-      return x >= -12.1 && x <= 11.5 && (x < -3.85 || x > 3.25);
+    if (Math.abs(z - center) <= 1.5) return x >= -12.1 && x <= 11.5 && (x < -3.85 || x > 3.25);
     return z < center ? front(x, z) : rear(-0.6 - x, 2 * center - z);
   }
+  return navigationGrid(open, { hallStart });
+}
+
+export function navigationGrid(
+  open,
+  { hallStart, width = 520, height = 410, x0 = -260, z0 = -60, scale = 20, startX = 0, startZ = 0 },
+) {
   // A compact grid keeps six studios per floor affordable. Leave an empty
   // border so the four neighboring indices never wrap into another row.
-  const width = 520;
-  const size = width * 410;
+  const size = width * height;
   const cells = new Uint8Array(size);
   const queue = new Int32Array(size);
   const prev = new Int32Array(size);
-  const index = (x, z) => (Math.round(z * 20) + 60) * width + Math.round(x * 20) + 260;
-  const point = (id) => new Vector3((id % width - 260) / 20, 0, (Math.floor(id / width) - 60) / 20);
-  for (let i = 0; i < size; i++) cells[i] = +open((i % width - 260) / 20, (Math.floor(i / width) - 60) / 20);
+  const index = (x, z) => (Math.round(z * scale) - z0) * width + Math.round(x * scale) - x0;
+  const point = (id) => new Vector3(((id % width) + x0) / scale, 0, (Math.floor(id / width) + z0) / scale);
+  for (let i = 0; i < size; i++) cells[i] = +open(((i % width) + x0) / scale, (Math.floor(i / width) + z0) / scale);
   const directions = [1, -1, width, -width];
   function flood(start, end) {
     prev.fill(-1);
@@ -82,12 +93,13 @@ export function apartmentPaths(rooms, facing = []) {
     }
     return count;
   }
-  const reachable = queue.slice(0, flood(index(0, 0)));
+  const reachable = queue.slice(0, flood(index(startX, startZ)));
   function nearest(p) {
-    let best, distance = Infinity;
+    let best,
+      distance = Infinity;
     for (const id of reachable) {
-      const dx = id % width - 260 - p.x * 20;
-      const dz = Math.floor(id / width) - 60 - p.z * 20;
+      const dx = (id % width) + x0 - p.x * scale;
+      const dz = Math.floor(id / width) + z0 - p.z * scale;
       const d = dx * dx + dz * dz;
       if (d < distance) {
         distance = d;
@@ -137,14 +149,20 @@ export function apartmentPaths(rooms, facing = []) {
           start = end;
           continue;
         }
-        points.splice(i, 0, new Vector3(start.x + direction, 0, lane), new Vector3(end.x - direction, 0, lane));
+        const a = new Vector3(start.x + direction, 0, lane);
+        const b = new Vector3(end.x - direction, 0, lane);
+        if (!clear(start, a) || !clear(a, b) || !clear(b, end)) {
+          start = end;
+          continue;
+        }
+        points.splice(i, 0, a, b);
         break;
       }
       start = end;
     }
     return points;
   }
-  return { path, clear, snap: (p) => point(nearest(p)), open };
+  return { path: hallStart ? path : shortestPath, clear, snap: (p) => point(nearest(p)), open };
 }
 
 export function reversePaths(paths) {

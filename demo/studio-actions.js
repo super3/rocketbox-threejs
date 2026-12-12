@@ -1,3 +1,5 @@
+import { opposite } from './building.js';
+import { stops, stairPoint, mark, streetHeight } from './transit.js';
 import { studioNeeds } from './studio-needs.js';
 
 import { walkingCycle, walkingCurve, steer, turningArc } from './studio-walk.js';
@@ -11,7 +13,7 @@ const quarterTurn = Math.PI / 2;
 
 export function studioActions(avatar, clips, furniture, camera, canvas, building, resident) {
   const { stove, bed, sofa, toilet, sink, shower, fridge, kitchen, table } = furniture;
-  const { paths, floors } = building;
+  let paths = building.paths;
   const rinse = showering(avatar, shower);
   const washing = handWashing(avatar, sink);
   const transfer = bedTransfer(avatar, bed);
@@ -107,28 +109,25 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       camera,
     );
     down = null;
-    const transit = ray.intersectObjects(building.transit, false)[0];
+    if (resident.locked) return;
+    const place = building.place(building.view());
+    const transit = ray.intersectObjects(place.transit, true)[0];
     if (transit) {
-      building.changeFloor(transit.object);
+      if (place.entry.includes(transit.object)) {
+        if (place.level) resident.go(0);
+        else resident.go(1, 'lift', stops.lobby);
+      } else building.choose(place.stairs.includes(transit.object) ? 'stairs' : 'lift');
       return;
     }
-    const targets = [
-      sofa,
-      bed,
-      ...building.residents.map((r) => r.avatar.scene),
-      toilet,
-      sink,
-      shower,
-      fridge,
-      kitchen,
-      table,
-    ];
+    const people = building.people().filter((r) => r.level === building.view());
+    const targets = people.map((r) => r.avatar.scene);
+    if (building.view() === resident.home) targets.push(sofa, bed, toilet, sink, shower, fridge, kitchen, table);
     const hit = ray
       .intersectObjects(targets, true)
       .find((h) => h.object.material.depthWrite || h.object.parent === shower);
     let obj = hit?.object;
     while (obj && obj !== stove && !targets.includes(obj)) obj = obj.parent;
-    const person = building.residents.find((r) => r.avatar.scene === obj);
+    const person = people.find((r) => r.avatar.scene === obj);
     if (person && person !== resident) {
       building.focus(person.unit);
       return;
@@ -151,9 +150,14 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       );
       return;
     }
-    const floorHit = ray.intersectObjects(floors, false)[0];
+    const floorHit = ray.intersectObjects(place.floors, false)[0];
     if (!obj && !floorHit) return;
-    let target = resident.row.worldToLocal((hit?.point || floorHit.point).clone());
+    const hitPoint = hit?.point || floorHit.point;
+    if (building.view() !== resident.level) {
+      resident.go(building.view(), 'lift', hitPoint);
+      return;
+    }
+    let target = local(hitPoint);
     let facing;
     if (obj === kitchen) {
       target = point(target.x, obj.position.z + 0.84);
@@ -173,6 +177,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     }
   }
   function ground(p) {
+    if (resident.level === 0) return streetHeight(local(p).x);
+    if (resident.level !== resident.home) return 0;
     return Math.abs(p.x - shower.position.x) < 0.41 && Math.abs(p.z - shower.position.z) < 0.5 ? 0.077 : 0;
   }
 
@@ -255,8 +261,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       const goal = 1.28 * alignment;
       speed = MathUtils.damp(speed, goal, 9, dt);
       strideSpeed = speed;
-      if (!motion && speed > 0.03 && length - distance - speed * dt > 0.32)
-        startWalk(0.2);
+      if (!motion && speed > 0.03 && length - distance - speed * dt > 0.32) startWalk(0.2);
       const advance = Math.min(length - distance, speed * dt);
       if (motion) advanceWalk(advance);
       distance += advance;
@@ -421,6 +426,145 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     }
   }
 
+  // The two rows have opposite headings. Transit marks are in building space.
+  const local = (p) => (resident.back ? opposite(p) : p.clone());
+  const yaw = (angle) => angle + (resident.back ? Math.PI : 0);
+  let trip;
+  resident.go = (level, mode = 'lift', target) => {
+    if (resident.locked) return;
+    trip = { level, mode, target };
+    manualUntil = performance.now() + 12000;
+    select('trip');
+    building.follow(resident);
+  };
+  function switchLevel(level, destination) {
+    resident.level = level;
+    paths = building.place(level).routes[+resident.back];
+    body.position.copy(local(destination));
+    building.arrived(resident);
+  }
+  function* straight(to, seconds) {
+    const from = body.position.clone();
+    const end = local(to);
+    const heading = Math.atan2(end.x - from.x, end.z - from.z);
+    const delta = Math.atan2(Math.sin(heading - body.rotation.y), Math.cos(heading - body.rotation.y));
+    if (Math.abs(delta) > 0.1) {
+      const start = body.rotation.y;
+      const count = Math.ceil(Math.abs(delta) / quarterTurn);
+      for (let n = 0; n < count; n++) {
+        const endAngle = start + (delta * (n + 1)) / count;
+        const pivot = feet.plan(from, endAngle, delta);
+        yield* step(0.43, (t) => {
+          body.rotation.y = start + (delta * (n + ease(t))) / count;
+          plant = () => pivot(t);
+        });
+      }
+    }
+    body.rotation.y = heading;
+    const motion = play(walk, { fade: 0.16 });
+    motion.timeScale = (from.distanceTo(end) * walk.duration) / (seconds * stride);
+    yield* step(seconds, (t) => {
+      body.position.lerpVectors(from, end, t);
+      striding = t > 0.12;
+    });
+    play(idle, { fade: 0.15 });
+  }
+  function* elevator(level, ticket) {
+    const start = building.place(resident.level);
+    const end = building.place(level);
+    yield* travel(local(stops.lift), yaw(Math.PI), ticket);
+    while (building.lift.busy && ticket === revision) yield;
+    if (ticket !== revision) return;
+    resident.locked = building.lift.busy = true;
+    try {
+      yield* step(0.6, (t) => start.openLift(ease(t)));
+      yield* straight(stops.cabin, 1.6);
+      yield* step(0.6, (t) => start.openLift(1 - ease(t)));
+      const origin = resident.level;
+      // Move the cab through the shaft, switching cutaway floors midway.
+      const direction = Math.sign(level - origin);
+      for (let n = origin; n !== level; n += direction) {
+        const departure = building.place(n),
+          arrival = building.place(n + direction);
+        yield* step(0.95, (t) => {
+          const y = direction * 1.28 * (1 - Math.cos((t * Math.PI) / 2));
+          departure.raise(y);
+          body.position.y = y;
+        });
+        departure.raise(0);
+        switchLevel(n + direction, stops.cabin.clone().setY(-direction * 1.28));
+        yield* step(0.95, (t) => {
+          const y = -direction * 1.28 * (1 - Math.sin((t * Math.PI) / 2));
+          arrival.raise(y);
+          body.position.y = y;
+        });
+      }
+      yield* step(0.6, (t) => end.openLift(ease(t)));
+      yield* straight(stops.lift, 1.6);
+      yield* step(0.6, (t) => end.openLift(1 - ease(t)));
+    } finally {
+      resident.locked = building.lift.busy = false;
+    }
+  }
+  function* stairs(level, ticket) {
+    const up = level > resident.level;
+    yield* travel(local(up ? stops.bottom : stops.landing), yaw(-quarterTurn), ticket);
+    if (ticket !== revision) return;
+    resident.locked = true;
+    yield* straight(stairPoint(0, up), 0.35);
+    for (const entering of [true, false]) {
+      const side = entering ? up : !up;
+      const heading = yaw(entering ? -quarterTurn : quarterTurn);
+      const at = (i) => local(stairPoint(entering ? i : 8 - i, side));
+      body.rotation.y = heading;
+      const motion = play(walk, { fade: 0.18 });
+      motion.timeScale = walk.duration / 0.84;
+      yield* step(8 * 0.42, (t) => {
+        const k = Math.min(7, Math.floor(8 * t)),
+          u = 8 * t - k;
+        body.position.lerpVectors(at(k), at(k + 1), u);
+        body.position.y -= 0.055 * Math.sin(Math.PI * u);
+        plant = () => feet.climb(at, k, u);
+      });
+      play(idle, { fade: 0.15 });
+      if (entering) {
+        const half = stairPoint(8, up).y;
+        yield* straight(mark(-0.27, up ? -0.57 : 0.57).setY(half), 0.75);
+        yield* straight(mark(-0.27).setY(half), 0.55);
+        switchLevel(level, mark(-0.27).setY(-half));
+        yield* straight(mark(-0.27, up ? 0.57 : -0.57).setY(-half), 0.55);
+        yield* straight(stairPoint(8, !up), 0.75);
+      }
+    }
+    yield* straight(up ? stops.landing : stops.bottom, 0.35);
+    resident.locked = false;
+  }
+  function* doorway(out, ticket) {
+    yield* travel(local(out ? stops.exit : stops.sidewalk), yaw(out ? quarterTurn : -quarterTurn), ticket);
+    if (ticket !== revision) return;
+    resident.locked = true;
+    const door = mark(12.54).setY(-0.02);
+    yield* straight(door, out ? 0.95 : 1.8);
+    switchLevel(out ? 0 : 1, door);
+    yield* straight(out ? stops.sidewalk.clone().setY(-0.066) : stops.exit, out ? 1.8 : 0.95);
+    resident.locked = false;
+  }
+  function* journey({ level, mode, target }, ticket) {
+    if (resident.level === 0 && level !== 0) yield* doorway(false, ticket);
+    if (ticket !== revision) return;
+    const floor = level || 1;
+    if (resident.level && resident.level !== floor) {
+      if (mode === 'stairs') {
+        while (resident.level !== floor && ticket === revision)
+          yield* stairs(resident.level + Math.sign(floor - resident.level), ticket);
+      } else yield* elevator(floor, ticket);
+    }
+    if (ticket !== revision) return;
+    if (!level && resident.level) yield* doorway(true, ticket);
+    if (ticket !== revision) return;
+    if (target) yield* travel(paths.snap(local(target)), undefined, ticket);
+  }
+
   function* change() {
     while (phoneWeight > 0) phoneWeight = Math.max(0, phoneWeight - (yield) / 1.2);
     phoneTime = 0;
@@ -431,7 +575,12 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     do {
       ticket = revision;
       const destination = requested === 'cook' ? 'meal' : requested;
-      yield* travel(marks[destination], angles[destination], ticket);
+      if (destination === 'trip') yield* journey(trip, ticket);
+      else {
+        if (destination !== 'walk' && resident.level !== resident.home)
+          yield* journey({ level: resident.home }, ticket);
+        if (ticket === revision) yield* travel(marks[destination], angles[destination], ticket);
+      }
     } while (ticket !== revision);
     const next = requested;
     ring.visible = false;
@@ -456,7 +605,10 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
       if (next === 'toilet') needs.refill('Bladder');
     }
-    if (next !== 'meal' && next !== 'cook') current = next;
+    if (next === 'trip') {
+      current = 'walk';
+      manualUntil = performance.now() + 12000;
+    } else if (next !== 'meal' && next !== 'cook') current = next;
     completed = ticket;
     if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
       const followUp = needs.nextAction();
@@ -511,7 +663,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (action) {
         if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
         else select(action, true);
-      } else if (standing && performance.now() - idleSince >= 30000) select('sit');
+      } else if (resident.level === resident.home && standing && performance.now() - idleSince >= 30000) select('sit');
     }
   };
 }
