@@ -1,7 +1,8 @@
 name: Pages
 
 # Deploys the demo to GitHub Pages with the avatars from the latest published
-# GitHub Release. The .glb files are not in git: they are built locally
+# GitHub Release, falling back to pinned upstream assets for a first deployment.
+# The .glb files are built locally
 # (Blender) and published with scripts/publish-release.sh. After publishing a
 # release, run this workflow by hand (Actions > Pages > Run workflow), since a
 # release event runs on the tag, which the github-pages environment refuses.
@@ -12,6 +13,7 @@ on:
       - 'demo/**'
       - 'examples/**'
       - 'src/lib/**'
+      - 'package.json'
       - 'pipeline/avatars.json'
       - 'pipeline/clips.json'
       - 'docs/social/social-preview.png'
@@ -46,6 +48,7 @@ jobs:
     outputs:
       deploy: ${{ steps.check.outputs.deploy }}
       tag: ${{ steps.check.outputs.tag }}
+      upstream: ${{ steps.check.outputs.upstream }}
     steps:
       - name: Find the latest release and its assets
         id: check
@@ -63,13 +66,20 @@ jobs:
           fi
 
           # The latest published release; drafts and pre-releases are not used.
-          if ! tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null); then
-            echo "::notice::No published release yet: the demo needs its avatars, so nothing is deployed."
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest.json 2> release-error.txt; then
+            if ! grep -q 'HTTP 404' release-error.txt; then
+              cat release-error.txt >&2
+              exit 1
+            fi
+            echo "::notice::No local release. Using ch-bas/rocketbox-threejs v0.1.2 assets."
+            echo "upstream=true" >> "$GITHUB_OUTPUT"
+            echo "tag=v0.1.2" >> "$GITHUB_OUTPUT"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          tag=$(jq -er '.tag_name' latest.json)
           echo "Latest release: $tag"
-
-          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          assets=$(jq -r '.assets[].name' latest.json)
           missing=()
           for name in index.json report.json rocketbox-threejs-thumbs.zip rocketbox-threejs-animations.zip; do
             grep -qxF "$name" <<< "$assets" || missing+=("$name")
@@ -112,7 +122,25 @@ jobs:
       # The demo serves out/ as its public folder (demo/vite.config.js): the
       # .glb files, thumbs/, animations/ (the clip sets the viewer's animation
       # picker loads), report.json, LICENSE-ROCKETBOX.md and CREDITS.md.
+      - name: Download pinned upstream assets for the first deployment
+        if: needs.check.outputs.upstream == 'true'
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          mkdir -p release-assets
+          cd release-assets
+          base="https://github.com/ch-bas/rocketbox-threejs/releases/download/$TAG"
+          for file in index.json report.json; do
+            curl -fsSL --retry 3 -O "$base/$file"
+          done
+          echo "100bbdd7c0330547072e8b4c29384fe26bf5ee5b9826f08681a02f7bf403d9dd  index.json" | sha256sum -c -
+          echo "10c15e8b859d05225c3d0672d0cec0607e2d72bfef2a75a155ebbe157aa86068  report.json" | sha256sum -c -
+          for part in $DEMO_LEVELS thumbs animations; do
+            curl -fsSL --retry 3 -O "$base/rocketbox-threejs-$part.zip"
+          done
+
       - name: Download the release assets
+        if: needs.check.outputs.upstream != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.check.outputs.tag }}
@@ -176,8 +204,15 @@ jobs:
       - name: Build the demo
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           npx vite build demo --base "$BASE_PATH/"
+          # Use the fork's own Pages URL and avoid sending analytics to upstream.
+          if [[ "$GITHUB_REPOSITORY" != "ch-bas/rocketbox-threejs" ]]; then
+            sed -i -e "s|https://ch-bas.github.io/rocketbox-threejs/|${SITE_URL%/}/|g" \
+              -e "s|https://github.com/ch-bas/rocketbox-threejs|https://github.com/$GITHUB_REPOSITORY|g" \
+              -e '/<script data-goatcounter=/d' dist/index.html
+          fi
           # The image the Open Graph and Twitter tags point at.
           cp docs/social/social-preview.png dist/
 
