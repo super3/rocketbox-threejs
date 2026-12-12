@@ -160,7 +160,7 @@ export function furnish(scene, offset = 0) {
   }
 
   const fridge = place('Fridge', 2.97, -2.32, 0, 0.82, 0.78);
-  const enamel = new T.MeshStandardMaterial({ color: 0x9bc4b6, roughness: 0.3 });
+  const enamel = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
   box(fridge, 0x384443, 0.75, 0.12, 0.67, 0, 0.06, 0);
   box(fridge, enamel, 0.83, 1.82, 0.09, 0, 0.98, -0.345);
   for (const x of [-0.38, 0.38]) box(fridge, enamel, 0.07, 1.82, 0.68, x, 0.98, -0.05);
