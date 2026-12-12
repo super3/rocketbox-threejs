@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="The Microsoft Rocketbox avatars as optimised glTF for three.js: browse, inspect and drive their face shapes." />
+    <title>rocketbox-threejs: Rocketbox avatars for three.js</title>
+    <link rel="canonical" href="https://ch-bas.github.io/rocketbox-threejs/gallery.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="rocketbox-threejs" />
+    <meta property="og:title" content="rocketbox-threejs: Rocketbox avatars for three.js" />
+    <meta property="og:description" content="The 115 Microsoft Rocketbox avatars (MIT) as optimised glTF for three.js, with ARKit and viseme face shapes. Not affiliated with Microsoft." />
+    <meta property="og:url" content="https://ch-bas.github.io/rocketbox-threejs/gallery.html" />
+    <meta property="og:image" content="https://ch-bas.github.io/rocketbox-threejs/social-preview.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="Eight Rocketbox avatars in a row under the project name" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="rocketbox-threejs: Rocketbox avatars for three.js" />
+    <meta name="twitter:description" content="The 115 Microsoft Rocketbox avatars (MIT) as optimised glTF for three.js, with ARKit and viseme face shapes." />
+    <meta name="twitter:image" content="https://ch-bas.github.io/rocketbox-threejs/social-preview.png" />
+    <meta name="twitter:image:alt" content="Eight Rocketbox avatars in a row under the project name" />
+    <link rel="stylesheet" href="./style.css" />
+    <!-- Visit counter: GoatCounter, no cookies, no personal data. A first load of
+         the examples view (#examples, which GoatCounter would not see) counts as "examples". -->
+    <script>
+      window.goatcounter = {
+        path: (p) => (location.hash.toLowerCase() === '#examples' && !new URLSearchParams(location.search).has('avatar') ? 'examples' : p),
+      };
+    </script>
+    <script data-goatcounter="https://rocketbox-three.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="./gallery.html" id="home-link">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="6" r="3.2" /><path d="M5 21c0-4.4 3.1-8 7-8s7 3.6 7 8z" />
+        </svg>
+        <span>rocketbox-threejs</span>
+      </a>
+      <nav aria-label="Project">
+        <a href="./gallery.html#examples" id="examples-link">Examples</a>
+        <a href="https://github.com/ch-bas/rocketbox-threejs">GitHub</a>
+        <a href="https://github.com/ch-bas/rocketbox-threejs/blob/main/CREDITS.md">Credits</a>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section id="gallery" aria-labelledby="gallery-title">
+        <div class="intro">
+          <h1 id="gallery-title" tabindex="-1">Rocketbox avatars for three.js</h1>
+          <p class="lede">Rigged human avatars from Microsoft Rocketbox, as optimised glTF with face shapes, ready for three.js.</p>
+          <p class="hello">
+            <a href="./">Play Studio Apartment</a> ·
+            New here? Click any avatar to try it, or
+            <a href="./gallery.html#examples" id="examples-intro-link" data-goatcounter-click="examples-intro">see 5 code examples <span aria-hidden="true">→</span></a>
+          </p>
+        </div>
+
+        <form class="filters" id="filters" role="search" aria-label="Filter avatars">
+          <div class="field field-search">
+            <label for="q">Search</label>
+            <input id="q" name="q" type="search" placeholder="Name, profession…" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="f-age">Age</label>
+            <select id="f-age" name="age"><option value="">All</option></select>
+          </div>
+          <div class="field">
+            <label for="f-gender">Gender</label>
+            <select id="f-gender" name="gender"><option value="">All</option></select>
+          </div>
+          <div class="field field-profession">
+            <label for="f-profession">Profession</label>
+            <select id="f-profession" name="profession"><option value="">All</option></select>
+          </div>
+          <button class="btn btn-ghost" type="reset" id="clear-filters">Clear</button>
+        </form>
+
+        <p class="count" id="count" role="status" aria-live="polite"></p>
+        <ul class="grid" id="grid"></ul>
+        <div class="empty" id="empty" hidden>
+          <p>No avatar matches these filters.</p>
+          <button class="btn" type="button" id="empty-clear">Clear filters</button>
+        </div>
+      </section>
+
+      <section class="examples" id="examples" aria-labelledby="examples-title" hidden>
+        <p class="back-line"><a href="./gallery.html" id="examples-back"><span aria-hidden="true">←</span> All avatars</a></p>
+        <div class="intro">
+          <h1 id="examples-title" tabindex="-1">Examples</h1>
+          <p class="lede">
+            Small projects to copy from, each running live on the avatars of this site.
+            <a href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples">All examples on GitHub</a>
+          </p>
+        </div>
+          <ul class="examples-list">
+            <li class="example">
+              <img class="example-shot" src="../examples/plain-html/screenshot.jpg" alt="" width="320" height="200" loading="lazy" decoding="async" />
+              <div class="example-body">
+                <h3 class="example-title">Plain HTML</h3>
+                <p class="example-desc">One HTML file: three.js from a CDN and face shapes on sliders. No build step.</p>
+                <p class="example-links">
+                  <a class="btn btn-small" href="./examples/plain-html/?base=../../" data-goatcounter-click="example:plain-html">Open live</a>
+                  <a class="btn btn-small btn-ghost" href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/plain-html" data-goatcounter-click="example-source:plain-html">Source</a>
+                </p>
+              </div>
+            </li>
+            <li class="example">
+              <img class="example-shot" src="../examples/vite-library/screenshot.jpg" alt="" width="320" height="200" loading="lazy" decoding="async" />
+              <div class="example-body">
+                <h3 class="example-title">Vite + loader</h3>
+                <p class="example-desc">The rocketbox-threejs loader: two levels of detail, a crowd of 20 clones, clean disposal.</p>
+                <p class="example-links">
+                  <a class="btn btn-small" href="./examples/vite-library/" data-goatcounter-click="example:vite-library">Open live</a>
+                  <a class="btn btn-small btn-ghost" href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/vite-library" data-goatcounter-click="example-source:vite-library">Source</a>
+                </p>
+              </div>
+            </li>
+            <li class="example">
+              <img class="example-shot" src="../examples/react-three-fiber/screenshot.jpg" alt="" width="320" height="200" loading="lazy" decoding="async" />
+              <div class="example-body">
+                <h3 class="example-title">React Three Fiber</h3>
+                <p class="example-desc">Load once, clone per instance, face shapes driven by React state.</p>
+                <p class="example-links">
+                  <a class="btn btn-small" href="./examples/react-three-fiber/" data-goatcounter-click="example:react-three-fiber">Open live</a>
+                  <a class="btn btn-small btn-ghost" href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/react-three-fiber" data-goatcounter-click="example-source:react-three-fiber">Source</a>
+                </p>
+              </div>
+            </li>
+            <li class="example">
+              <img class="example-shot" src="../examples/face-tracking/screenshot.jpg" alt="" width="320" height="200" loading="lazy" decoding="async" />
+              <div class="example-body">
+                <h3 class="example-title">Face tracking</h3>
+                <p class="example-desc">MediaPipe blendshapes drive the face, from your webcam or a recorded fake input.</p>
+                <p class="example-links">
+                  <a class="btn btn-small" href="./examples/face-tracking/?base=../../" data-goatcounter-click="example:face-tracking">Open live</a>
+                  <a class="btn btn-small btn-ghost" href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/face-tracking" data-goatcounter-click="example-source:face-tracking">Source</a>
+                </p>
+              </div>
+            </li>
+            <li class="example">
+              <img class="example-shot" src="../examples/react-avatar-table/screenshot.jpg" alt="" width="320" height="200" loading="lazy" decoding="async" />
+              <div class="example-body">
+                <h3 class="example-title">Avatar table</h3>
+                <p class="example-desc">All avatars in a searchable, sortable table, next to a viewer with the demo's controls: levels, clips, face shapes, stats and code.</p>
+                <a class="example-badge" href="https://frontfamily.com" rel="noopener" data-goatcounter-click="built-with-frontfamily:examples">Built with FrontFamily</a>
+                <p class="example-links">
+                  <a class="btn btn-small" href="./examples/react-avatar-table/" data-goatcounter-click="example:react-avatar-table">Open live</a>
+                  <a class="btn btn-small btn-ghost" href="https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/react-avatar-table" data-goatcounter-click="example-source:react-avatar-table">Source</a>
+                </p>
+              </div>
+            </li>
+          </ul>
+      </section>
+
+      <section id="viewer" aria-labelledby="viewer-title" hidden>
+        <div class="stage">
+          <canvas id="scene" role="img" aria-label="3D view of the avatar. Drag to orbit, pinch or scroll to zoom."></canvas>
+          <div class="stage-bar">
+            <a class="btn btn-glass" href="./gallery.html" id="back"><span aria-hidden="true">←</span> All avatars</a>
+            <div class="stage-nav">
+              <a class="btn btn-glass btn-icon" id="prev" href="./gallery.html" aria-label="Previous avatar"><span aria-hidden="true">‹</span></a>
+              <a class="btn btn-glass btn-icon" id="next" href="./gallery.html" aria-label="Next avatar"><span aria-hidden="true">›</span></a>
+            </div>
+          </div>
+          <div class="loading" id="loading" hidden>
+            <div class="progress" role="progressbar" aria-label="Loading avatar" aria-valuemin="0" aria-valuemax="100" id="progress">
+              <span id="progress-bar"></span>
+            </div>
+            <p id="progress-text">Loading…</p>
+          </div>
+          <p class="error" id="error" role="alert" hidden></p>
+        </div>
+
+        <aside class="panel" aria-label="Avatar controls">
+          <div class="panel-head">
+            <h1 id="viewer-title" tabindex="-1"></h1>
+            <p class="tags" id="viewer-tags"></p>
+          </div>
+
+          <fieldset class="lods">
+            <legend>Level of detail</legend>
+            <div class="seg" id="lods"></div>
+          </fieldset>
+
+          <div class="row-controls">
+            <button class="btn btn-toggle" type="button" id="talk" aria-pressed="false">Talk</button>
+            <button class="btn btn-toggle" type="button" id="rotate" aria-pressed="false">Auto-rotate</button>
+            <label class="inline-select">
+              <span>Lighting</span>
+              <select id="lighting">
+                <option value="studio">Studio</option>
+                <option value="warm">Warm</option>
+                <option value="cool">Cool</option>
+                <option value="dusk">Dusk</option>
+              </select>
+            </label>
+          </div>
+
+          <details class="card" id="anim-card" open>
+            <summary>Animation</summary>
+            <div class="chips" id="anim-cats" role="radiogroup" aria-label="Animation category"></div>
+            <div class="chips chips-clips" id="anim-clips" role="radiogroup" aria-label="Animation"></div>
+            <div class="row-controls anim-controls">
+              <button class="btn btn-toggle btn-small" type="button" id="anim-loop" aria-pressed="true">Loop</button>
+              <button class="btn btn-toggle btn-small" type="button" id="anim-inplace" aria-pressed="true">In place</button>
+              <button class="btn btn-toggle btn-small" type="button" id="anim-pause" aria-pressed="false">Pause</button>
+              <label class="inline-select">
+                <span>Crossfade</span>
+                <select id="anim-fade">
+                  <option value="0">None</option>
+                  <option value="0.3" selected>0.3 s</option>
+                  <option value="0.8">0.8 s</option>
+                </select>
+              </label>
+            </div>
+            <p class="hint" id="anim-note" aria-live="polite"></p>
+          </details>
+
+          <details class="card" open>
+            <summary>Stats</summary>
+            <dl id="stats" class="stats"></dl>
+          </details>
+
+          <details class="card" id="face-card" open>
+            <summary>Face shapes</summary>
+            <div class="face-tools">
+              <p class="hint">Drag a slider, or press Talk.</p>
+              <button class="btn btn-ghost btn-small" type="button" id="reset">Reset face</button>
+            </div>
+            <div id="morphs"></div>
+          </details>
+
+          <details class="card" open>
+            <summary>Load it in your app</summary>
+            <div class="code">
+              <button class="btn btn-small" type="button" id="copy">Copy</button>
+              <pre tabindex="0" aria-label="Code to load this avatar"><code id="snippet"></code></pre>
+            </div>
+            <p class="hint">Serve the <code>.glb</code> files from <code>/avatars/</code>, or change the path.</p>
+          </details>
+        </aside>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a>
+        © 2020 Microsoft, <a href="./LICENSE-ROCKETBOX.md">MIT</a> · Converter and demo: MIT ·
+        Not affiliated with Microsoft · <a href="./CREDITS.md">Credits</a> ·
+        Made for the <a href="https://ch-bas.github.io/threejs-sims-house-builder/" data-goatcounter-click="house-builder">Three.js House Builder</a>
+      </p>
+    </footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

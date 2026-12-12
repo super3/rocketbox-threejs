@@ -133,7 +133,7 @@ export default defineConfig(({ command }) => ({
   // three.js alone is ~680 kB minified; it loads only when the viewer opens.
   build: {
     outDir: dist, emptyOutDir: true, chunkSizeWarningLimit: 800,
-    rolldownOptions: { input: [join(here, 'index.html'), join(here, 'idle.html')] },
+    rolldownOptions: { input: [join(here, 'index.html'), join(here, 'gallery.html'), join(here, 'idle.html')] },
   },
   plugins: [catalog(), copyAvatars(), serveNotices()],
 }));

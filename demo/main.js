@@ -135,7 +135,7 @@ async function ensureViewer() {
 
 // Analytics (GoatCounter, no cookies, no personal data). GoatCounter counts
 // the first page load itself (a first load of #examples as "examples", by the
-// path callback in index.html); every later view is counted here: the gallery,
+// path callback in gallery.html); every later view is counted here: the gallery,
 // the examples (path "examples"), each avatar at each level. Buttons, filters, face sliders and animation
 // picks (`anim:<clip>`, also when a category chip starts its first clip,
 // which counts `anim-cat:<category>` too) count as events.

@@ -211,7 +211,7 @@ jobs:
           if [[ "$GITHUB_REPOSITORY" != "ch-bas/rocketbox-threejs" ]]; then
             sed -i -e "s|https://ch-bas.github.io/rocketbox-threejs/|${SITE_URL%/}/|g" \
               -e "s|https://github.com/ch-bas/rocketbox-threejs|https://github.com/$GITHUB_REPOSITORY|g" \
-              -e '/<script data-goatcounter=/d' dist/index.html
+              -e '/<script data-goatcounter=/d' dist/gallery.html
           fi
           # The image the Open Graph and Twitter tags point at.
           cp docs/social/social-preview.png dist/
