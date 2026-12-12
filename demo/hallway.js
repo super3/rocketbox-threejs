@@ -22,20 +22,10 @@ export function hallway(scene, rooms) {
     diamond.rotation.y = Math.PI / 4;
   }
   for (const { offset } of rooms) {
-    // Cut down the front walls to preserve the view into each studio.
-    for (const [x, w] of [
-      [-2.39, 4.02],
-      [2.34, 2.92],
-    ]) {
-      box(0xefe6d6, offset + x, 0.24, 2.76, w, 0.48, 0.12);
-      box(0x936e4c, offset + x, 0.495, 2.76, w, 0.03, 0.14);
-    }
-    for (const side of [-1, 1]) {
-      const x = offset + 0.25 + side * 0.64;
-      box(0x78553d, x, 0.53, 2.76, 0.1, 1.06, 0.14);
-      box(0xffda94, x, 1.11, 2.76, 0.11, 0.1, 0.15);
-    }
-    box(0xcfad7b, offset + 0.25, 0.008, 2.76, 1.2, 0.016, 0.16);
+    // Trace the cutaway front wall at floor level, leaving the entry flush.
+    box(0xefe6d6, offset - 2.32, 0.02, 2.76, 3.88, 0.04, 0.12);
+    box(0xefe6d6, offset + 2.34, 0.02, 2.76, 2.92, 0.04, 0.12);
+    box(0xcfad7b, offset + 0.25, 0.008, 2.76, 1.26, 0.016, 0.18);
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 128;
@@ -55,7 +45,6 @@ export function hallway(scene, rooms) {
     sign.rotation.x = -Math.PI / 2;
     sign.position.set(offset + 0.25, 0.023, 3.67);
     group.add(sign);
-    box(0xeee7df, offset - 4.33, 0.68, 1.3, 0.14, 1.36, 2.92);
   }
   for (const x of [-12.23, 11.63]) {
     box(0x996546, x, 0.25, 3.66, 0.42, 0.5, 0.42);

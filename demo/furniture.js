@@ -348,7 +348,9 @@ export function furnish(scene, offset = 0) {
   shell.add(floor);
   floor.castShadow = false;
   slab(plaster, 8.2, 2.45, 0.14, -0.3, 1.225, -2.83);
-  slab(plaster, 0.14, 2.45, 2.6, -4.33, 1.225, -1.46);
+  slab(plaster, 0.14, 2.45, 5.52, -4.33, 1.225, 0);
+  // The last studio has no neighboring wall to close its kitchen side.
+  if (right) slab(plaster, 0.14, 2.45, 3.16, 3.73, 1.225, -1.18);
   // The rear facade is exterior. Side walls are shared between units.
   slab(wood, 1.7, 1.13, 0.07, 1.56, 1.72, -2.71);
   for (const x of [1.16, 1.96]) slab(new T.MeshBasicMaterial({ color: 0xc6e9fa }), 0.75, 1, 0.025, x, 1.72, -2.66);
@@ -361,6 +363,7 @@ export function furnish(scene, offset = 0) {
   slab(tile, 0.12, wallHeight, 0.88, 1.36, wallHeight / 2, 0.96);
   slab(tile, 0.12, wallHeight, 0.46, 1.36, wallHeight / 2, 2.53);
   slab(tile, 0.12, 0.18, 0.9, 1.36, wallHeight - 0.09, 1.85);
+  if (right) slab(plaster, 0.14, 2.45 - wallHeight, 2.36, 3.73, (2.45 + wallHeight) / 2, 1.58);
   slab(tile, 0.14, wallHeight, 2.24, 3.73, wallHeight / 2, 1.64);
   slab(0xe6ece7, 2.38, 0.01, 2.24, 2.61, 0.005, 1.64);
   for (let i = 1; i < 8; i++) {
