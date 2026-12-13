@@ -222,6 +222,11 @@ async function start() {
       direction.set(1, 1.42, 0.13);
       distance = Math.max(151, 170 / camera.aspect);
       controls.target.set(26, 1, center + 2);
+      if (camera.aspect < 0.95) {
+        direction.set(0.08, 1.7, 1);
+        distance = Math.max(160, 121 / camera.aspect);
+        controls.target.set(17.5, 1, center + 6);
+      }
       if (selected) {
         controls.target.copy(location);
         direction.set(location.x > 20 ? -1 : 1, 1.6, 0.36);
@@ -235,6 +240,9 @@ async function start() {
       distance = Math.max(17, 21 / camera.aspect);
     }
     reveal(destination || (!current.level && selected && nearby(location)));
+    // Fit the whole block on narrow screens without moving past the far plane.
+    camera.zoom = Math.min(1, 190 / distance);
+    camera.updateProjectionMatrix();
     camera.position.copy(controls.target).add(direction.setLength(Math.min(distance, 190)));
     controls.update();
   }
