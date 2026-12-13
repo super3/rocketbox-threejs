@@ -15,12 +15,16 @@ export function hallway(scene, rooms) {
   };
   const hall = box(0xb69b7c, -0.3, -0.08, hallCenter, 24.6, 0.16, hallWidth);
   hall.name = 'Hallway';
-  box(0x385559, -0.3, 0.008, hallCenter, 24.1, 0.016, hallWidth - 0.56);
+  const ground = rooms[0].unit < 200;
+  const width = ground ? 21.2 : 24.1;
+  const mid = ground ? (rooms[0].unit === 101 ? -1.75 : 1.15) : -0.3;
+  box(0x385559, mid, 0.008, hallCenter, width, 0.016, hallWidth - 0.56);
   for (const z of [hallCenter - 1, hallCenter + 1]) {
-    box(0xe1ba80, -0.3, 0.018, z, 24, 0.004, 0.026);
-    box(0x9caea0, -0.3, 0.018, z + 0.05, 24, 0.004, 0.012);
+    box(0xe1ba80, mid, 0.018, z, width, 0.004, 0.026);
+    box(0x9caea0, mid, 0.018, z + 0.05, width, 0.004, 0.012);
   }
   for (let i = -23; i <= 23; i++) {
+    if (Math.abs(i * 0.5 - 0.3 - mid) > width / 2 - 0.16) continue;
     const diamond = box(0x516c6a, i * 0.5 - 0.3, 0.017, hallCenter, 0.21, 0.004, 0.21);
     diamond.rotation.y = Math.PI / 4;
   }
@@ -51,6 +55,7 @@ export function hallway(scene, rooms) {
     group.add(sign);
   }
   for (const x of [-12.23, 11.63]) {
+    if (ground && (rooms[0].unit === 101 ? x > 0 : x < 0)) continue;
     box(0x996546, x, 0.25, hallCenter, 0.42, 0.5, 0.42);
     for (let i = 0; i < 10; i++) {
       const leaf = new T.Mesh(

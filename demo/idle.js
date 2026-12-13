@@ -1,3 +1,4 @@
+import { places } from './places.js';
 import * as THREE from 'three';
 import { loadAvatar, loadClipSet } from 'rocketbox-threejs';
 
@@ -135,6 +136,9 @@ async function start() {
   const place = (n) => (n ? levels[n - 1] : outdoors);
   const menu = document.querySelector('#trip-menu');
   const travelBar = document.querySelector('#travel');
+  const preview = document.querySelector('#places');
+  for (const p of places) preview.add(new Option(p.name, p.id));
+  preview.addEventListener('change', () => show(0, preview.value));
   const lift = { busy: false };
   const travelButtons = travelBar.querySelectorAll('[data-trip]');
   function choose(mode) {
@@ -144,6 +148,16 @@ async function start() {
     }
     menu.dataset.mode = mode;
     menu.replaceChildren();
+    if (mode === 'places') {
+      for (const p of places) {
+        const button = document.createElement('button');
+        button.textContent = p.name;
+        button.onclick = () => active.go(0, 'lift', mark(54.8, p.z));
+        menu.append(button);
+      }
+      menu.hidden = false;
+      return;
+    }
     for (let n = 1; n <= 3; n++) {
       if (n === active.level) continue;
       const button = document.createElement('button');
@@ -183,10 +197,16 @@ async function start() {
     let distance = Math.max(51, 51 / camera.aspect);
     controls.target.set(-0.3, 0.3, center + 1.32);
     const location = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position;
-    if (special === 'lobby') {
-      direction.set(0, 1.2, 1);
+    const destination = places.find((p) => p.id === special);
+    preview.value = destination?.id || '';
+    if (destination) {
+      direction.set(-1, 1.45, 0);
+      distance = Math.max(24, 20 / camera.aspect);
+      controls.target.set(53.8, 0.45, center + destination.z);
+    } else if (special === 'lobby') {
+      direction.set(-1, 1.3, 0);
       distance = Math.max(14, 16 / camera.aspect);
-      controls.target.set(7.7, 0.52, center);
+      controls.target.set(9.9, 0.52, center);
     } else if (special === 'park') {
       direction.set(0, 1.6, 1);
       distance = Math.max(53, 47 / camera.aspect);
@@ -197,7 +217,7 @@ async function start() {
       controls.target.set(7, 2.9, center);
       if (selected) {
         controls.target.copy(location);
-        direction.set(1, 1.6, 0.36);
+        direction.set(location.x > 47 ? -1 : 1, 1.6, 0.36);
         distance = Math.max(21, 24 / camera.aspect);
       }
     } else if (selected) {
@@ -214,7 +234,10 @@ async function start() {
     current = place(level);
     special = mode;
     shell.visible = !level;
-    const focusX = level ? 0 : mode === 'park' ? 34 : 12;
+    const venue = places.find((p) => p.id === mode);
+    const focusX = venue ? 54 : level ? 0 : mode === 'park' ? 34 : 12;
+    sun.target.position.z = center + (venue?.z || 0);
+    sun.position.z = sun.target.position.z - 6;
     sun.position.x = focusX - 6;
     sun.target.position.x = focusX;
     for (const floor of levels) floor.group.visible = floor === current;
@@ -290,6 +313,8 @@ async function start() {
       const p = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position.clone();
       p.y = Math.max(0, p.y) + 0.6;
       if (!current.level) {
+        sun.target.position.z = p.z;
+        sun.position.z = p.z - 6;
         sun.target.position.x = p.x;
         sun.position.x = p.x - 6;
       }
@@ -304,7 +329,7 @@ async function start() {
   travelBar.addEventListener('click', (e) => {
     const action = e.target.dataset.trip;
     if (!action || active.locked) return;
-    if (action === 'lift' || action === 'stairs') choose(action);
+    if (action === 'lift' || action === 'stairs' || action === 'places') choose(action);
     if (action === 'outside') active.go(0, 'lift', stops.sidewalk);
     if (action === 'park') active.go(0, 'lift', mark(35));
     if (action === 'lobby') active.go(1, 'lift', stops.lobby);

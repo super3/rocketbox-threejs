@@ -1,3 +1,4 @@
+import { places } from './places.js';
 import { streetPaths, mark, stops, stairPoint } from './transit.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -167,7 +168,12 @@ test('street routes use the crossing in both directions and stay out of the pond
 
 test('ground floor routes reach the elevator, stair flights and exit around reception', () => {
   const paths = apartmentPaths(rooms, rooms, true);
-  assert.ok(!paths.open(6.3, center - 0.3));
+  assert.ok(!paths.open(10.8, center - 2.4));
+  assert.ok(!paths.open(11.2, center + 2.5));
+  for (const z of [-0.8, 0, 0.8]) assert.ok(paths.clear(mark(3.5, z), mark(11.45, z)));
+  for (const x of [7.35, 8.45]) assert.ok(paths.clear(mark(x, -3.5), mark(x, 3.5)));
+  assert.ok(paths.open(stops.lobby.x, stops.lobby.z));
+  assert.ok(paths.open(11, center - 5));
   for (const stop of [stops.lift, stops.bottom, stops.landing, stops.exit]) {
     assert.ok(paths.open(stop.x, stop.z));
     assert.ok(paths.snap(stop).distanceTo(stop) < 0.04);
@@ -182,4 +188,40 @@ test('the switchback meets on the same landing between floors', () => {
   assert.equal(up.y - down.y, 2.56);
   assert.equal(up.x, down.x);
   assert.ok(up.z < center && down.z > center);
+});
+
+test('all four businesses have returning routes through the door and across the street', () => {
+  const paths = streetPaths();
+  for (const place of places) {
+    const dest = mark(54.8, place.z);
+    assert.ok(paths.snap(dest).distanceTo(dest) < 0.06);
+    assert.ok(!paths.open(54, center + place.z + (place.id === 'grocery' ? 1.86 : 2.6)));
+    for (const [from, to] of [
+      [stops.sidewalk, dest],
+      [dest, stops.sidewalk],
+    ]) {
+      const route = paths.path(from, to);
+      const samples = walkingCurve(from, route, paths.clear).getSpacedPoints(1000);
+      assert.ok(
+        samples.every((p) => paths.open(p.x, p.z)),
+        place.name,
+      );
+      assert.ok(samples.some((p) => Math.abs(p.x - 50) < 0.1 && Math.abs(p.z - dest.z) < 0.93));
+    }
+  }
+});
+
+test('smoothed paths stay inside the park on shallow corner approaches', () => {
+  const paths = streetPaths();
+  for (const [x, z, u, v] of [
+    [42, -4.9, 42, 18.4],
+    [39, 18.4, 30.3, 14.8],
+    [45, -4.2, 54, -7.1],
+  ]) {
+    const start = point(x, z),
+      end = point(u, v);
+    const route = paths.path(start, end);
+    const curve = walkingCurve(start, route, paths.clear);
+    assert.ok(curve.getSpacedPoints(1000).every((p) => paths.open(p.x, p.z)));
+  }
 });

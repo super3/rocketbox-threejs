@@ -1,3 +1,4 @@
+import { storefronts } from './places.js';
 import { park } from './park.js';
 import * as T from 'three';
 import { stairPoint } from './transit.js';
@@ -96,17 +97,28 @@ export function lobby(parent, level) {
   }
   const entry = [];
   if (level === 1) {
-    // Reception and a bank of eighteen mailboxes face the entrance rug.
-    box(0xe5d3b7, 7.95, 0.002, 0, 7.92, 0.004, 2.4);
-    box(0xb46547, 9.9, 0.014, 0, 3.7, 0.028, 2.05);
-    for (const z of [-0.94, 0.94]) box(ivory, 9.9, 0.03, z, 3.56, 0.01, 0.03);
-    box(metal, 6.52, 0.97, -1.18, 3.98, 1.94, 0.12);
+    // Two bays against the street facade flank the front door.
+    const bays = new T.Group();
+    bays.position.x = 12;
+    bays.rotation.y = -Math.PI / 2;
+    group.add(bays);
+    const fit = builder(bays);
+    fit(0xe5d3b7, 0, 0.004, 1.48, 7.88, 0.008, 2.96);
+    fit(0xb46547, 0, 0.014, 1.32, 1.88, 0.028, 2.48);
+    for (const x of [-0.84, 0.84]) fit(ivory, x, 0.03, 1.32, 0.025, 0.01, 2.36);
+    fit(metal, -2.52, 1.05, 0.07, 2.82, 2.1, 0.14);
+    fit(metal, 2.52, 1.05, 0.07, 2.82, 2.1, 0.14);
+    // Face the mailbox slots toward the waiting area, clear of the sofa.
+    fit(ivory, -3.94, 1.2, 1.42, 0.12, 2.4, 2.84);
+    fit(ivory, 3.94, 1.2, 1.9, 0.12, 2.4, 3.8);
     for (let i = 0; i < 18; i++) {
-      const x = 5.02 + (i % 6) * 0.6,
-        y = 0.46 + Math.floor(i / 6) * 0.34;
-      box(oak, x, y, -1.08, 0.56, 0.31, 0.1);
-      box(metal, x, y, -1.02, 0.31, 0.038, 0.03);
+      const z = 1.12 + (i % 6) * 0.43,
+        y = 0.72 + Math.floor(i / 6) * 0.34;
+      fit(oak, 3.8, y, z, 0.14, 0.31, 0.4);
+      fit(metal, 3.72, y, z, 0.03, 0.04, 0.22);
     }
+    fit(oak, 2.52, 1.51, 0.18, 1.82, 0.68, 0.08);
+    for (const x of [2.08, 2.52, 2.96]) fit(ivory, x, 1.51, 0.23, 0.36, 0.55, 0.02);
     const sign = document.createElement('canvas');
     sign.width = 768;
     sign.height = 112;
@@ -119,23 +131,19 @@ export function lobby(parent, level) {
     ctx.fillText('L O B B Y', 384, 82);
     const map = new T.CanvasTexture(sign);
     map.colorSpace = T.SRGBColorSpace;
-    const label = new T.Mesh(new T.PlaneGeometry(3.86, 0.56), new T.MeshBasicMaterial({ map }));
-    label.position.set(6.52, 1.61, -1.04);
+    const label = new T.Mesh(new T.PlaneGeometry(2.65, 0.43), new T.MeshBasicMaterial({ map }));
+    label.position.set(-2.52, 1.72, 0.24);
     label.rotation.x = -0.4;
-    group.add(label);
-    box(metal, 6.3, 0.48, -0.32, 2.74, 0.96, 0.62);
-    box(oak, 6.3, 0.99, -0.32, 2.9, 0.09, 0.72);
-    for (let i = 0; i < 17; i++) box(oak, 5.02 + i * 0.16, 0.45, 0.006, 0.055, 0.83, 0.04);
-    box(metal, 6.85, 1.24, -0.32, 0.61, 0.39, 0.07);
-    box(ivory, 5.62, 1.06, -0.23, 0.45, 0.05, 0.28);
-    for (const x of [8.94, 9.83, 10.72]) {
-      box(oak, x, 0.23, -1.04, 0.86, 0.42, 0.72);
-      box(0x558f86, x, 0.48, -1.04, 0.87, 0.15, 0.74);
-      box(0x396a61, x, 0.78, -1.36, 0.87, 0.63, 0.14);
-    }
-    for (const z of [-1.02, 1.02]) {
-      box(ivory, 11.57, 0.31, z, 0.46, 0.62, 0.46);
-      box(0x4e8357, 11.57, 0.96, z, 0.36, 0.58, 0.36, new T.IcosahedronGeometry(1, 1));
+    bays.add(label);
+    fit(metal, -2.55, 0.48, 1.18, 2.26, 0.96, 0.62);
+    fit(oak, -2.55, 0.99, 1.18, 2.38, 0.09, 0.72);
+    for (let i = 0; i < 14; i++) fit(oak, -3.59 + i * 0.16, 0.45, 1.51, 0.055, 0.83, 0.04);
+    fit(metal, -2, 1.24, 1.18, 0.61, 0.39, 0.07);
+    fit(ivory, -3.1, 1.06, 1.27, 0.45, 0.05, 0.28);
+    for (const x of [1.64, 2.52, 3.4]) {
+      fit(oak, x, 0.23, 0.56, 0.86, 0.42, 0.72);
+      fit(0x558f86, x, 0.48, 0.56, 0.87, 0.15, 0.74);
+      fit(0x396a61, x, 0.78, 0.23, 0.87, 0.63, 0.14);
     }
     entry.push(box(0xc19a64, 11.93, 0.036, 0, 0.14, 0.06, 1.66));
   }
@@ -149,7 +157,7 @@ export function street(scene) {
   const box = builder(site);
   // Leave the footprint open below the descending stairs.
   for (const side of [-1, 1]) {
-    box(0x99b77c, side * 34, -0.45, 0, 42, 0.4, 110);
+    box(0x99b77c, side * 44, -0.45, 0, 62, 0.4, 110);
     box(0x99b77c, 0, -0.45, side * 32.5, 26, 0.4, 45);
   }
   box(0x99b77c, -12.8, -0.45, 0, 0.4, 0.4, 20);
@@ -171,6 +179,7 @@ export function street(scene) {
     box(ivory, 16.71, 3.85, z, 0.68, 0.12, 0.38);
   }
   const pavement = site.children.filter((part) => part.position.y < 0);
+  pavement.push(...storefronts(site, builder));
   const shell = new T.Group();
   site.add(shell);
   const wall = builder(shell);

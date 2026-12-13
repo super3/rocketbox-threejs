@@ -54,7 +54,7 @@
         .need svg{width:13px}
       }
       @media(max-width:354px){.need svg{display:none}.need{grid-template-columns:1fr auto}}
-      #unit{border:0;border-radius:16px;padding:4px 8px;background:#eeeae1;color:#254a44;font:600 13px system-ui;cursor:pointer}
+      #places,#unit{border:0;border-radius:16px;padding:4px 8px;background:#eeeae1;color:#254a44;font:600 13px system-ui;cursor:pointer}
       @media(max-width:850px){#residents{top:57px}}
       @media(max-width:420px){#residents button,#unit{padding:7px 5px;font-size:11px}}
       @media(max-width:345px){#residents button,#unit{padding:7px 3px;font-size:10px}}
@@ -68,6 +68,9 @@
       @media(max-width:1030px){#residents{top:56px}}
       @media(max-width:570px){#residents{flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}#residents button,#unit{font-size:11px;padding:6px}#location{display:none}#travel button{padding:7px 6px;font-size:11px}}
       @media(max-width:360px){#travel button{font-size:10px;padding:7px 4px}}
+      @media(max-width:950px){#residents{top:57px}}
+      @media(max-width:700px){#residents{flex-wrap:wrap;width:max-content;max-width:95vw;justify-content:center}#location{display:none}#places{font-size:11px;padding:5px}}
+      @media(max-width:400px){#travel button{padding:7px 4px;font-size:10px}}
     </style>
   </head>
   <body>
@@ -75,6 +78,7 @@
     <nav id="residents" aria-label="Apartment views">
       <button data-level="0">Outside</button>
       <button data-level="0" data-mode="park">Park</button>
+      <select id="places" aria-label="View a business"><option value="">Places</option></select>
       <button data-level="1" data-mode="lobby">Lobby</button>
       <button data-level="1">Floor 1</button>
       <button data-level="2">Floor 2</button>
@@ -88,6 +92,7 @@
       <button data-trip="lobby">Lobby</button>
       <button data-trip="outside">Go out</button>
       <button data-trip="park">Park</button>
+      <button data-trip="places">Places</button>
       <button data-trip="home">Home</button>
       <div id="trip-menu" hidden></div>
     </nav>

@@ -1,3 +1,4 @@
+import { businessAccess } from './places.js';
 import { Vector3 } from 'three';
 import { navigationGrid } from './studio-path.js';
 import { center } from './building.js';
@@ -8,7 +9,7 @@ export const stops = {
   cabin: mark(-2.42),
   bottom: mark(3.48, -0.57),
   landing: mark(3.48, 0.57),
-  lobby: mark(7.8),
+  lobby: mark(9.55, -2.45),
   exit: mark(11.45),
   sidewalk: mark(14.7),
 };
@@ -17,13 +18,14 @@ export const stops = {
 export function streetPaths() {
   function open(x, z) {
     const d = Math.abs(z - center);
+    if (x >= 47) return businessAccess(x, z - center);
     if (d > 21) return false;
     if ((x >= 13.94 && x <= 15.2) || (x >= 24.38 && x <= 26.04)) return true;
-    if (x >= 12.5 && x <= 46.7 && d <= 0.82) return true;
-    if (x < 25 || x > 46.7 || d > 11.7) return false;
+    if (x >= 12.5 && x <= 47.3 && d <= 0.82) return true;
+    if (x < 25 || d > 11.7) return false;
     return d >= 10.3 || [31, 40.5, 46].some((lane) => Math.abs(x - lane) <= 0.7);
   }
-  return navigationGrid(open, { width: 380, height: 450, x0: 110, z0: -155, scale: 10, startX: 14.7, startZ: center });
+  return navigationGrid(open, { width: 490, height: 450, x0: 110, z0: -155, scale: 10, startX: 14.7, startZ: center });
 }
 
 export function streetHeight(x) {

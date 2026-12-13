@@ -49,11 +49,11 @@ export function apartmentPaths(rooms, facing = [], lobby = false) {
   const rear = rowAccess(facing);
   const hallStart = hallCenter - hallWidth / 2 + 0.26;
   function open(x, z) {
-    if (lobby) {
+    if (lobby && Math.abs(z - center) < 4) {
       const dz = z - center;
-      if (x > 4.2 && x < 8.6 && dz > -1.65 && dz < 0.36) return false;
-      if (x >= 8.2 && x < 11.28 && dz > -1.89 && dz < -0.39) return false;
-      if (x > 11.03 && Math.abs(dz) > 0.5 && Math.abs(dz) < 1.56) return false;
+      if (x > 10.15 && dz < -1.04) return false;
+      if (x > 10.76 && dz > 0.95) return false;
+      if (x > 8.8 && dz > 3.46) return false;
     }
     if (!facing.length) return front(x, z);
     if (Math.abs(z - center) <= 1.5) return x >= -12.1 && x <= 11.5 && (x < -3.85 || x > 3.25);
@@ -110,9 +110,12 @@ export function navigationGrid(
     return best;
   }
   function clear(a, b) {
-    const count = Math.ceil(a.distanceTo(b) * 50);
-    for (let i = 1; i < count; i++) {
-      if (!open(a.x + ((b.x - a.x) * i) / count, a.z + ((b.z - a.z) * i) / count)) return false;
+    // Reject blocked shortcuts cheaply before checking near-tangent corners.
+    const count = Math.ceil(a.distanceTo(b) * 500);
+    for (const stride of [20, 1]) {
+      for (let i = stride; i < count; i += stride) {
+        if (!open(a.x + ((b.x - a.x) * i) / count, a.z + ((b.z - a.z) * i) / count)) return false;
+      }
     }
     return true;
   }

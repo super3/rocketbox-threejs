@@ -52,7 +52,7 @@ export function park(site) {
     }
   }
   for (const x of [-15, 12.9]) for (const z of [-19, -13, -7, -3.8, 4.8, 10.5, 16.5]) tree(x, z, x > 0 ? 0.78 : 1.14);
-  for (const x of [28.5, 33, 38, 43, 48]) for (const z of [-14, 14]) tree(x, z, 1.2);
+  for (const x of [28.5, 33, 38, 43]) for (const z of [-14, 14]) tree(x, z, 1.2);
   for (const x of [29, 44]) for (const z of [-7, -3.7, 5, 9]) tree(x, z, 1);
   for (const z of [-9, 9]) tree(38, z, 0.91);
   shape(cube, 0x88ad69, 37, -0.234, 0, 21.2, 0.04, 25);
