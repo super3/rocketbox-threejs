@@ -190,12 +190,14 @@ test('the switchback meets on the same landing between floors', () => {
   assert.ok(up.z < center && down.z > center);
 });
 
-test('all four businesses have returning routes through the door and across the street', () => {
+test('both sides of the street have return routes through each business entrance', () => {
   const paths = streetPaths();
   for (const place of places) {
-    const dest = mark(54.8, place.z);
+    const dest = mark(place.x, place.z);
     assert.ok(paths.snap(dest).distanceTo(dest) < 0.06);
-    assert.ok(!paths.open(54, center + place.z + (place.id === 'grocery' ? 1.86 : 2.6)));
+    for (const [u, v] of place.furniture) {
+      assert.ok(!paths.open(place.x - place.side * v, center + place.z + u));
+    }
     for (const [from, to] of [
       [stops.sidewalk, dest],
       [dest, stops.sidewalk],
@@ -206,7 +208,7 @@ test('all four businesses have returning routes through the door and across the 
         samples.every((p) => paths.open(p.x, p.z)),
         place.name,
       );
-      assert.ok(samples.some((p) => Math.abs(p.x - 50) < 0.1 && Math.abs(p.z - dest.z) < 0.93));
+      assert.ok(samples.some((p) => Math.abs(p.x - place.front) < 0.1 && Math.abs(p.z - dest.z) < 0.93));
     }
   }
 });
@@ -216,12 +218,36 @@ test('smoothed paths stay inside the park on shallow corner approaches', () => {
   for (const [x, z, u, v] of [
     [42, -4.9, 42, 18.4],
     [39, 18.4, 30.3, 14.8],
-    [45, -4.2, 54, -7.1],
+    [45, -4.2, 46, 7],
   ]) {
     const start = point(x, z),
       end = point(u, v);
     const route = paths.path(start, end);
     const curve = walkingCurve(start, route, paths.clear);
     assert.ok(curve.getSpacedPoints(1000).every((p) => paths.open(p.x, p.z)));
+  }
+});
+
+test('businesses occupy independent lots and share marked crossings', () => {
+  const paths = streetPaths();
+  assert.equal(places.length, 4);
+  for (const [i, a] of places.entries()) {
+    for (const b of places.slice(i + 1)) {
+      assert.ok(Math.abs(a.x - b.x) > (a.depth + b.depth) / 2 || Math.abs(a.z - b.z) > (a.width + b.width) / 2);
+    }
+  }
+  for (const [west, east, crossing] of [
+    ['cafe', 'restaurant', -22],
+    ['office', 'grocery', 24],
+  ]) {
+    const target = (id) => {
+      const p = places.find((p) => p.id === id);
+      return mark(p.x, p.z);
+    };
+    const start = target(west),
+      end = target(east);
+    const samples = walkingCurve(start, paths.path(start, end), paths.clear).getSpacedPoints(600);
+    assert.ok(samples.some((p) => Math.abs(p.x - 20) < 0.1 && Math.abs(p.z - center - crossing) < 0.83));
+    assert.ok(samples.at(-1).distanceTo(end) < 0.01);
   }
 });

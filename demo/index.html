@@ -37,12 +37,6 @@
       #gallery-link:hover, #gallery-link:focus-visible {background:#28554d;color:white}
       @media(max-width:820px){#hud{left:10px;transform:none} #gallery-link{right:10px}}
       @media(max-width:360px){#hud,#gallery-link{padding:8px 9px;font-size:13px}}
-      #residents {position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:2px;background:#fffdf8f5;padding:4px;border-radius:22px;box-shadow:0 4px 18px #26353220}
-      #residents button{border:none;padding:8px 13px;cursor:pointer;font:600 13px system-ui;color:#28554d;background:none;border-radius:20px;white-space:nowrap}
-      #residents button[aria-pressed=true]{background:#28554d;color:white}
-      #residents button:hover{box-shadow:inset 0 0 0 1px #28554d}
-      @media(max-width:800px){#residents{top:60px}#residents button{padding:7px 8px;font-size:12px}}
-      @media(max-width:360px){#residents button{padding:7px 5px;font-size:11px}}
       .identity {grid-row:span 2;display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid #d5dfdc}
       .identity strong{font-size:16px}
       .identity small{color:#546461;font-size:11px}
@@ -54,48 +48,42 @@
         .need svg{width:13px}
       }
       @media(max-width:354px){.need svg{display:none}.need{grid-template-columns:1fr auto}}
-      #places,#unit{border:0;border-radius:16px;padding:4px 8px;background:#eeeae1;color:#254a44;font:600 13px system-ui;cursor:pointer}
-      @media(max-width:850px){#residents{top:57px}}
-      @media(max-width:420px){#residents button,#unit{padding:7px 5px;font-size:11px}}
-      @media(max-width:345px){#residents button,#unit{padding:7px 3px;font-size:10px}}
-      #travel{position:fixed;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 87px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:#fffdf8f5;border-radius:20px;padding:4px;box-shadow:0 4px 18px #26353220;white-space:nowrap}
-      #travel button{background:#e5efea;color:#245149;cursor:pointer;border:0;padding:7px 10px;border-radius:16px;font:600 12px system-ui}
-      #travel button:hover{color:white;background:#28554d}
-      #location{font:650 12px system-ui;color:#244c45;margin:0 8px}
-      #travel button:disabled{opacity:0.52;cursor:wait}
-      #trip-menu{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);background:#fffdf8;border-radius:20px;padding:5px;box-shadow:0 3px 14px #26353225}
-      #trip-menu button{margin:0 2px}
-      @media(max-width:1030px){#residents{top:56px}}
-      @media(max-width:570px){#residents{flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}#residents button,#unit{font-size:11px;padding:6px}#location{display:none}#travel button{padding:7px 6px;font-size:11px}}
-      @media(max-width:360px){#travel button{font-size:10px;padding:7px 4px}}
-      @media(max-width:950px){#residents{top:57px}}
-      @media(max-width:700px){#residents{flex-wrap:wrap;width:max-content;max-width:95vw;justify-content:center}#location{display:none}#places{font-size:11px;padding:5px}}
-      @media(max-width:400px){#travel button{padding:7px 4px;font-size:10px}}
+      #neighborhood {position:fixed;top:max(60px,calc(env(safe-area-inset-top) + 48px));left:10px;z-index:1;
+        background:#fffdf8f5;border-radius:18px;box-shadow:0 4px 18px #26353220;color:#28554d;font:600 13px system-ui}
+      summary {cursor:pointer;padding:9px 14px}
+      #neighborhood[open] {max-height:calc(100dvh - 80px);overflow:auto}
+      #neighborhood nav {display:flex;flex-wrap:wrap;width:212px;padding:4px 12px 12px;gap:5px}
+      #neighborhood strong {width:100%;padding:4px}
+      #neighborhood button, #neighborhood select, #trip-menu button {background:#e5efea;color:#245149;cursor:pointer;
+        border:0;padding:7px 10px;border-radius:16px;font:600 12px system-ui}
+      #neighborhood button:hover,#neighborhood button[aria-pressed=true],#trip-menu button:hover {color:white;background:#28554d}
+      #neighborhood button:disabled {opacity:0.52;cursor:wait}
+      #trip-menu {position:fixed;inset:0;margin:auto;border:0;border-radius:18px;background:#fffdf8;padding:10px;box-shadow:0 3px 14px #26353225}
+      #trip-menu button {margin:2px}
     </style>
   </head>
   <body>
     <div id="status" role="status">Loading apartments…</div>
-    <nav id="residents" aria-label="Apartment views">
-      <button data-level="0">Outside</button>
-      <button data-level="0" data-mode="park">Park</button>
-      <select id="places" aria-label="View a business"><option value="">Places</option></select>
-      <button data-level="1" data-mode="lobby">Lobby</button>
-      <button data-level="1">Floor 1</button>
-      <button data-level="2">Floor 2</button>
-      <button data-level="3">Floor 3</button>
-      <select id="unit" aria-label="Focus apartment or view whole floor"></select>
-    </nav>
-    <nav id="travel" aria-label="Send selected resident">
-      <span id="location"></span>
-      <button data-trip="lift">Elevator</button>
-      <button data-trip="stairs">Stairs</button>
-      <button data-trip="lobby">Lobby</button>
-      <button data-trip="outside">Go out</button>
-      <button data-trip="park">Park</button>
-      <button data-trip="places">Places</button>
-      <button data-trip="home">Home</button>
-      <div id="trip-menu" hidden></div>
-    </nav>
+    <details id="neighborhood">
+      <summary>Neighborhood</summary>
+      <nav id="residents" aria-label="Views">
+        <strong>View</strong>
+        <button data-level="0">Outside</button>
+        <button data-level="0" data-mode="park">Park</button>
+        <button data-level="1" data-mode="lobby">Lobby</button>
+        <select id="places" aria-label="View a business"><option value="">Places</option></select>
+        <select id="unit" aria-label="Focus a resident"></select>
+      </nav>
+      <nav id="travel" aria-label="Send selected resident">
+        <strong id="location"></strong>
+        <button data-trip="lobby">Lobby</button>
+        <button data-trip="outside">Go out</button>
+        <button data-trip="park">Park</button>
+        <button data-trip="places">Places</button>
+        <button data-trip="home">Home</button>
+      </nav>
+    </details>
+    <div id="trip-menu" popover aria-label="Choose destination"></div>
     <a id="gallery-link" href="./gallery.html">Avatar Gallery</a>
     <div id="hud">
       <div id="clock" role="timer" aria-label="Game time"><span id="day">Day 1</span><span id="time">8:00 AM</span></div>

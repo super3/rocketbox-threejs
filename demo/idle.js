@@ -21,7 +21,7 @@ async function start() {
   ]);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe1e6e8);
-  const { shell, pavement, entrance } = street(scene);
+  const { shell, pavement, entrance, reveal } = street(scene);
   const rotated = [];
   const template = document.querySelector('.needs');
   const plans = buildingPlan(Number(new URLSearchParams(location.search).get('seed') ?? 42));
@@ -134,41 +134,42 @@ async function start() {
     entry: [entrance],
   };
   const place = (n) => (n ? levels[n - 1] : outdoors);
+  const neighborhood = document.querySelector('#neighborhood');
+  canvas.addEventListener('pointerdown', () => {
+    neighborhood.open = false;
+  });
   const menu = document.querySelector('#trip-menu');
+  menu.onclick = () => menu.hidePopover();
   const travelBar = document.querySelector('#travel');
   const preview = document.querySelector('#places');
   for (const p of places) preview.add(new Option(p.name, p.id));
-  preview.addEventListener('change', () => show(0, preview.value));
+  preview.addEventListener('change', () => {
+    neighborhood.open = false;
+    show(0, preview.value);
+  });
   const lift = { busy: false };
   const travelButtons = travelBar.querySelectorAll('[data-trip]');
   function choose(mode) {
-    if (!menu.hidden && menu.dataset.mode === mode) {
-      menu.hidden = true;
-      return;
-    }
-    menu.dataset.mode = mode;
+    neighborhood.open = false;
     menu.replaceChildren();
     if (mode === 'places') {
       for (const p of places) {
         const button = document.createElement('button');
         button.textContent = p.name;
-        button.onclick = () => active.go(0, 'lift', mark(54.8, p.z));
+        button.onclick = () => active.go(0, 'lift', mark(p.x, p.z));
         menu.append(button);
       }
-      menu.hidden = false;
+      menu.showPopover();
       return;
     }
-    for (let n = 1; n <= 3; n++) {
+    for (let n = 1; n <= levels.length; n++) {
       if (n === active.level) continue;
       const button = document.createElement('button');
       button.textContent = 'Floor ' + n;
-      button.onclick = () => {
-        menu.hidden = true;
-        active.go(n, mode);
-      };
+      button.onclick = () => active.go(n, mode);
       menu.append(button);
     }
-    menu.hidden = false;
+    menu.showPopover();
   }
   function refresh() {
     for (const r of people) {
@@ -177,12 +178,18 @@ async function start() {
       r.carrier.visible = r.level === current.level;
     }
     chooser.replaceChildren(new Option(current.level ? 'All units' : 'Street', '0'));
-    for (const r of people.filter((r) => r.level === current.level).sort((a, b) => a.unit - b.unit))
+    for (const r of [...people].sort((a, b) => a.unit - b.unit))
       chooser.add(new Option(r.unit + ' · ' + r.name, String(r.unit)));
     chooser.value = String(view);
     document.querySelector('#location').textContent =
       active.name + ' · ' + (active.level ? 'Floor ' + active.level : 'Outside');
-    menu.hidden = true;
+    menu.hidePopover();
+  }
+  function nearby(point) {
+    return places.find(
+      (place) =>
+        Math.abs(point.z - center - place.z) < place.width / 2 && Math.abs(point.x - place.x) < place.depth / 2 + 1.65,
+    );
   }
   function frame(unit) {
     view = unit;
@@ -200,9 +207,9 @@ async function start() {
     const destination = places.find((p) => p.id === special);
     preview.value = destination?.id || '';
     if (destination) {
-      direction.set(-1, 1.45, 0);
-      distance = Math.max(24, 20 / camera.aspect);
-      controls.target.set(53.8, 0.45, center + destination.z);
+      direction.set(-destination.side, 1.55, 0);
+      distance = Math.max(destination.depth * 2.8, (destination.width * 2.05) / camera.aspect);
+      controls.target.set(destination.x - 0.55 * destination.side, 0.45, center + destination.z);
     } else if (special === 'lobby') {
       direction.set(-1, 1.3, 0);
       distance = Math.max(14, 16 / camera.aspect);
@@ -212,12 +219,12 @@ async function start() {
       distance = Math.max(53, 47 / camera.aspect);
       controls.target.set(35.8, 0, center + 1.9);
     } else if (!current.level) {
-      direction.set(1, 0.85, 0.44);
-      distance = Math.max(53, 74 / camera.aspect);
-      controls.target.set(7, 2.9, center);
+      direction.set(1, 1.42, 0.13);
+      distance = Math.max(151, 170 / camera.aspect);
+      controls.target.set(26, 1, center + 2);
       if (selected) {
         controls.target.copy(location);
-        direction.set(location.x > 47 ? -1 : 1, 1.6, 0.36);
+        direction.set(location.x > 20 ? -1 : 1, 1.6, 0.36);
         distance = Math.max(21, 24 / camera.aspect);
       }
     } else if (selected) {
@@ -227,6 +234,7 @@ async function start() {
       direction.set(0, 1.5, side);
       distance = Math.max(17, 21 / camera.aspect);
     }
+    reveal(destination || (!current.level && selected && nearby(location)));
     camera.position.copy(controls.target).add(direction.setLength(Math.min(distance, 190)));
     controls.update();
   }
@@ -235,11 +243,22 @@ async function start() {
     special = mode;
     shell.visible = !level;
     const venue = places.find((p) => p.id === mode);
-    const focusX = venue ? 54 : level ? 0 : mode === 'park' ? 34 : 12;
-    sun.target.position.z = center + (venue?.z || 0);
-    sun.position.z = sun.target.position.z - 6;
-    sun.position.x = focusX - 6;
-    sun.target.position.x = focusX;
+    const focusX = venue ? venue.x : level ? 0 : mode === 'park' ? 34 : 12;
+    const overview = !level && !mode && !follow;
+    const extent = overview ? 55 : 21;
+    Object.assign(sun.shadow.camera, {
+      left: -extent,
+      right: extent,
+      top: extent,
+      bottom: -extent,
+      far: overview ? 145 : 50,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.target.position.set(overview ? 20 : focusX, 0, center + (venue?.z || 0));
+    sun.position
+      .set(-6, 18, -6)
+      .multiplyScalar(overview ? 3.5 : 1)
+      .add(sun.target.position);
     for (const floor of levels) floor.group.visible = floor === current;
     if (!follow && level && !mode && active.level !== level)
       active =
@@ -313,6 +332,7 @@ async function start() {
       const p = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position.clone();
       p.y = Math.max(0, p.y) + 0.6;
       if (!current.level) {
+        reveal(nearby(p));
         sun.target.position.z = p.z;
         sun.position.z = p.z - 6;
         sun.target.position.x = p.x;
@@ -324,12 +344,16 @@ async function start() {
     }
   }
   document.querySelector('#residents').addEventListener('click', (e) => {
-    if (e.target.dataset.level) show(Number(e.target.dataset.level), e.target.dataset.mode);
+    if (e.target.dataset.level) {
+      neighborhood.open = false;
+      show(Number(e.target.dataset.level), e.target.dataset.mode);
+    }
   });
   travelBar.addEventListener('click', (e) => {
     const action = e.target.dataset.trip;
     if (!action || active.locked) return;
-    if (action === 'lift' || action === 'stairs' || action === 'places') choose(action);
+    neighborhood.open = false;
+    if (action === 'places') choose(action);
     if (action === 'outside') active.go(0, 'lift', stops.sidewalk);
     if (action === 'park') active.go(0, 'lift', mark(35));
     if (action === 'lobby') active.go(1, 'lift', stops.lobby);
@@ -338,7 +362,15 @@ async function start() {
       active.go(active.home, 'lift', active.back ? opposite(home) : home);
     }
   });
-  chooser.addEventListener('change', () => frame(Number(chooser.value)));
+  chooser.addEventListener('change', () => {
+    neighborhood.open = false;
+    const selected = people.find((r) => r.unit === Number(chooser.value));
+    if (selected) {
+      active = selected;
+      refresh();
+      follow(active);
+    } else show(current.level);
+  });
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;

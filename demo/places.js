@@ -1,55 +1,241 @@
 import * as T from 'three';
 
-// Local x runs along the storefront. Local z points toward the park.
+// side = 1 on the east sidewalk and -1 on the west. The local +Z axis
+// points out the front door. Dimensions are in meters.
 export const places = [
-  { id: 'cafe', name: 'Café', z: -15, color: 0x99532e, floor: 0xe3c19c },
-  { id: 'restaurant', name: 'Restaurant', z: -5, color: 0x913c47, floor: 0xc99674 },
-  { id: 'grocery', name: 'Grocery', z: 5, color: 0x33705b, floor: 0xe2dfc8 },
-  { id: 'office', name: 'Office', z: 15, color: 0x355875, floor: 0xbccacf },
-];
+  {
+    id: 'cafe',
+    name: 'Café',
+    front: 9,
+    z: -20,
+    width: 13,
+    depth: 11,
+    color: 0x915335,
+    floor: 0xe3c19c,
+    brick: 0xc78258,
+  },
+  {
+    id: 'restaurant',
+    name: 'Restaurant',
+    front: 29.5,
+    z: -26,
+    width: 17,
+    depth: 13,
+    color: 0x873847,
+    floor: 0xc99674,
+    brick: 0xe7cda1,
+  },
+  {
+    id: 'grocery',
+    name: 'Grocery',
+    front: 30,
+    z: 28,
+    width: 21,
+    depth: 16,
+    color: 0x286250,
+    floor: 0xe2dfc8,
+    brick: 0xc7bba6,
+  },
+  {
+    id: 'office',
+    name: 'Office',
+    front: 11,
+    z: 23,
+    width: 18,
+    depth: 14,
+    color: 0x34566a,
+    floor: 0xbccacf,
+    brick: 0x586d76,
+  },
+].map((p) => {
+  const side = Math.sign(p.front - 20);
+  return { ...p, side, x: p.front + (side * p.depth) / 2 };
+});
 
-// Each bay leaves a central aisle and a cross aisle behind the entrance.
 export function businessAccess(x, z) {
-  if (x >= 47 && x <= 49.75 && Math.abs(z) <= 19.5) return true;
-  return places.some((place) => {
-    const side = Math.abs(z - place.z);
-    if (side < 0.92 && x >= 49.7 && x <= 55.6) return true;
-    if (side > 3.43 || x < 50.52 || x > 56.06) return false;
-    if (x <= 51.35 || side <= 1.07) return true;
-    if (place.id === 'grocery') return side >= 2.6 && side <= 2.72;
-    return side <= 1.48;
-  });
+  for (const p of places) {
+    const lateral = Math.abs(z - p.z);
+    if (lateral > p.width / 2 - 0.4 || (x - 20) * p.side < 0) continue;
+    const inward = (x - p.front) * p.side;
+    // Public path across each forecourt and through the double doors.
+    if (inward < 0.5) return lateral < 0.96 && (p.side === 1 ? x >= 25.5 : x <= 14.5);
+    if (inward > p.depth - 0.5) return false;
+    const depth = p.depth / 2 - inward;
+    if (lateral > p.width / 2 - 1.45 && inward < 1.5) return false;
+    if (lateral < 2.16 && depth < -p.depth / 2 + 2.3) return false;
+    return !p.furniture.some(
+      ([u, v, w, d]) => Math.abs(lateral - u) < w / 2 + 0.32 && Math.abs(depth - v) < d / 2 + 0.32,
+    );
+  }
+  return false;
+}
+
+for (const p of places) {
+  // Shared table, shelf and desk footprints drive both rendering and routing.
+  const grocery = p.id === 'grocery',
+    office = p.id === 'office',
+    cafe = p.id === 'cafe';
+  const columns = grocery ? [2.4, 5.15, 7.9] : cafe ? [3.5] : [2.8, 6.1];
+  const rows = grocery ? [-2.65, 3.15] : cafe ? [-2.5, 0.55, 3.55] : [-3.65, -0.15, 3.35];
+  p.furniture = columns.flatMap((u) =>
+    rows.map((v) => [u, v, grocery ? 1.24 : office ? 2.12 : 1.56, grocery ? 4.2 : office ? 2.2 : 2.55]),
+  );
+}
+
+function exterior(parent, builder, p, sign) {
+  const { width: w, depth: d, color, brick, id } = p;
+  const h = id === 'office' ? 10.8 : id === 'grocery' ? 5.1 : 4.1;
+  const half = w / 2,
+    front = d / 2;
+  const facade = new T.Group();
+  parent.add(facade);
+  const box = builder(facade);
+  const trim = 0xf5ecd4,
+    dark = 0x263d43,
+    glass = 0x709ba7;
+  box(brick, 0, h / 2, -0.1, w + 0.1, h, d - 0.1);
+  box(dark, 0, -0.055, 0, w, 0.16, d);
+  box(color, 0, h - 0.53, -front - 0.09, w, 0.6, 0.1);
+  for (const s of [-1, 1]) {
+    for (let u = 3.1; u < half - 0.6; u += 1.72) {
+      box(dark, u * s, 1.52, -front - 0.1, 1.38, 1.72, 0.12);
+      box(glass, u * s, 1.52, -front - 0.18, 1.18, 1.51, 0.06);
+    }
+  }
+  const bays = Math.floor((half - 1.35) / 1.8);
+  for (const s of [-1, 1]) {
+    const span = half - 1.32;
+    const x = (s * (half + 1.32)) / 2;
+    box(brick, x, h / 2, front, span, h, 0.22);
+    box(dark, x, 1.58, front + 0.12, span - 0.54, 2.18, 0.1);
+    for (let i = 0; i < bays; i++) {
+      const pitch = (span - 0.65) / bays;
+      const offset = s * (1.65 + (i + 0.5) * pitch);
+      box(glass, offset, 1.6, front + 0.18, pitch - 0.09, 1.96, 0.055);
+      box(0xbdd7d9, offset, 2.32, front + 0.215, pitch - 0.09, 0.08, 0.02);
+    }
+    box(trim, x, 0.44, front + 0.22, span - 0.38, 0.1, 0.38);
+    box(dark, s * 0.65, 1.31, front, 1.3, 2.62, 0.14);
+    box(0x90bac1, s * 0.65, 1.36, front + 0.09, 1.12, 2.3, 0.05);
+    box(trim, s * 0.13, 1.25, front + 0.15, 0.05, 0.72, 0.065);
+    for (let j = 0; j < Math.floor(d / 3); j++) {
+      const z = -front + 1.7 + j * 3;
+      box(dark, s * (half + 0.09), 1.8, z, 0.1, 1.76, 1.76);
+      box(glass, s * (half + 0.16), 1.8, z, 0.05, 1.56, 1.56);
+    }
+  }
+  box(brick, 0, (h + 2.62) / 2, front, 2.65, h - 2.62, 0.23);
+  box(color, 0, 3.46, front + 0.17, w, 1.15, 0.16);
+  const title = sign.clone();
+  title.rotation.x = 0;
+  title.position.set(0, 3.45, front + 0.27);
+  facade.add(title);
+  if (id === 'office') {
+    for (const y of [5.42, 8.62]) {
+      for (let i = -4; i <= 4; i++) {
+        box(glass, i * 1.92, y, front + 0.15, 1.77, 2.29, 0.09);
+        for (const s of [-1, 1]) if (Math.abs(i) < 4) box(glass, s * (half + 0.08), y, i * 1.91, 0.08, 2.29, 1.75);
+      }
+      box(trim, 0, y - 1.29, 0, w + 0.5, 0.16, d + 0.52);
+    }
+  }
+  if (id === 'cafe') {
+    for (const s of [-1, 1]) {
+      box(0x754438, (s * w) / 4, h + 0.85, 0, Math.hypot(half, 1.9) + 0.57, 0.22, d + 0.7).rotation.z =
+        -s * Math.atan2(1.9, half);
+      for (let i = 0; i < 16; i++) {
+        const x = ((i + 0.5) * half) / 16;
+        box(brick, x * s, h + 0.91 * (1 - x / half), 0, half / 16, 1.82 * (1 - x / half), d);
+      }
+    }
+    box(brick, -4, 5.4, -3, 0.9, 2.2, 0.9);
+  } else {
+    box(trim, 0, h, 0, w + 0.46, 0.26, d + 0.46);
+    box(
+      id === 'restaurant' ? 0x945a47 : id === 'grocery' ? 0x54746c : 0x566164,
+      0,
+      h + 0.15,
+      0,
+      w - 0.45,
+      0.08,
+      d - 0.45,
+    );
+    for (const x of [-w / 4, -w / 4 + 2.5]) {
+      box(0xbec7c5, x, h + 0.59, -d / 4, 1.9, 0.8, 1.42);
+      box(dark, x, h + 1, -d / 4, 1.3, 0.03, 0.92);
+    }
+  }
+  if (id === 'restaurant' || id === 'cafe') {
+    const count = id === 'cafe' ? 25 : 33;
+    for (let i = 0; i < count; i++) {
+      const c = i % 2 ? trim : color;
+      const x = (i - (count - 1) / 2) * 0.5;
+      box(c, x, 2.78, front + 0.85, 0.5, 0.085, 1.55).rotation.x = 0.19;
+      box(c, x, 2.52, front + 1.57, 0.5, 0.2, 0.07);
+    }
+  } else {
+    box(color, 0, 2.8, front + 1.05, 5.8, 0.18, 2.1);
+    for (const s of [-1, 1]) box(dark, 2.64 * s, 1.4, front + 1.84, 0.14, 2.8, 0.14);
+  }
+  return facade;
 }
 
 export function storefronts(site, builder) {
   const walkway = builder(site);
-  const floors = [walkway(0xd5cbb6, 48.5, -0.17, 0, 3, 0.1, 40)];
+  const floors = [],
+    buildings = [];
   const walnut = 0x75442e,
     oak = 0xd1a16b,
     ink = 0x243b43,
     cream = 0xfff2d7;
   const cylinder = new T.CylinderGeometry(1, 1, 1, 24);
   const fruit = new T.IcosahedronGeometry(1, 1);
-  for (const { id, z, name, color, floor } of places) {
+  const parasol = new T.ConeGeometry(1.16, 0.43, 10);
+  for (const place of places) {
+    const { id, x, z, name, color, floor, width, depth, side, front } = place;
+    const half = width / 2,
+      end = depth / 2;
+    const curb = side === 1 ? 26.4 : 13.6;
+    floors.push(walkway(0xd5cbb6, (front + curb) / 2, -0.17, z, Math.abs(curb - front), 0.1, width));
+    for (const j of [-1, 1]) {
+      walkway(0x956347, (front + curb) / 2, 0.16, z + j * (half - 0.55), 1.26, 0.56, 0.88);
+      walkway(0x55854a, (front + curb) / 2, 0.68, z + j * (half - 0.55), 1.34, 0.61, 0.94);
+    }
+    if (id === 'cafe') {
+      const patio = (curb + front) / 2 + 0.25;
+      for (const offset of [-3.5, 3.5]) {
+        const row = z + offset;
+        walkway(ink, patio, 1.03, row, 0.04, 2.3, 0.04, cylinder);
+        walkway(oak, patio, 0.62, row, 0.55, 0.09, 0.55, cylinder);
+        walkway(0xca603e, patio, 2.22, row, 1, 1, 1, parasol);
+        for (const j of [-1, 1]) {
+          walkway(walnut, patio, 0.14, row + j * 0.9, 0.44, 0.5, 0.44);
+          walkway(cream, patio, 0.4, row + j * 0.9, 0.49, 0.07, 0.49);
+          walkway(walnut, patio, 0.6, row + j * 1.12, 0.48, 0.48, 0.07);
+        }
+      }
+    }
     const room = new T.Group();
-    room.position.set(54, -0.12, z);
-    room.rotation.y = -Math.PI / 2;
+    room.position.set(x, -0.12, z);
+    room.rotation.y = (-side * Math.PI) / 2;
+    const interior = new T.Group();
+    room.add(interior);
     site.add(room);
-    const box = builder(room);
+    const box = builder(interior);
     const round = (c, x, y, z, r, h) => box(c, x, y, z, r, h, r, cylinder);
-    floors.push(box(floor, 0, -0.08, 0, 9.8, 0.16, 8));
-    box(cream, 0, 1.55, -3.93, 9.8, 3.1, 0.14);
+    floors.push(box(floor, 0, -0.08, 0, width, 0.16, depth));
+    box(cream, 0, 1.55, -end + 0.07, width, 3.1, 0.14);
     for (const s of [-1, 1]) {
-      box(color, 4.82 * s, 1.12, 0, 0.16, 2.24, 8);
-      box(color, s * 3.02, 0.31, 3.91, 3.65, 0.62, 0.18);
-      box(oak, s * 3.02, 0.65, 3.91, 3.65, 0.08, 0.22);
-      box(ink, s * 1.22, 0.57, 3.92, 0.13, 1.14, 0.18);
-      round(walnut, s * 4.16, 0.27, 3.3, 0.31, 0.54);
-      box(0x4f8659, s * 4.16, 0.91, 3.3, 0.47, 0.69, 0.47, fruit);
-      for (const x of [2.15, 3.58]) {
-        box(color, x * s, 1.52, -3.83, 1.2, 1.72, 0.06);
-        box(0xb8d8df, x * s, 1.52, -3.78, 1, 1.51, 0.06);
-        box(cream, x * s, 1.53, -3.73, 1, 0.05, 0.04);
+      box(color, (half - 0.08) * s, 1.12, 0, 0.16, 2.24, depth);
+      box(color, (s * (half + 1.2)) / 2, 0.31, end - 0.09, half - 1.2, 0.62, 0.18);
+      box(oak, (s * (half + 1.2)) / 2, 0.65, end - 0.09, half - 1.2, 0.08, 0.22);
+      box(ink, s * 1.22, 0.57, end - 0.08, 0.13, 1.14, 0.18);
+      round(walnut, s * (half - 0.72), 0.27, end - 0.72, 0.31, 0.54);
+      box(0x4f8659, s * (half - 0.72), 0.91, end - 0.72, 0.47, 0.69, 0.47, fruit);
+      for (let u = 3.1; u < half - 0.6; u += 1.72) {
+        box(color, u * s, 1.52, -end + 0.17, 1.38, 1.72, 0.06);
+        box(0xb8d8df, u * s, 1.52, -end + 0.22, 1.18, 1.51, 0.06);
+        box(cream, u * s, 1.53, -end + 0.27, 1.18, 0.05, 0.04);
       }
     }
     const canvas = document.createElement('canvas');
@@ -65,62 +251,64 @@ export function storefronts(site, builder) {
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     const sign = new T.Mesh(new T.PlaneGeometry(4.8, 0.9), new T.MeshBasicMaterial({ map }));
-    sign.position.set(0, 2.64, -3.51);
+    sign.position.set(0, 2.64, -end + 0.49);
     sign.rotation.x = -0.53;
-    room.add(sign);
+    interior.add(sign);
+    const facade = exterior(room, builder, place, sign);
+    buildings.push({ facade, interior, place });
     function chair(x, z, dir) {
       box(ink, x, 0.23, z, 0.34, 0.46, 0.34);
       box(color, x, 0.48, z, 0.54, 0.12, 0.55);
       box(color, x, 0.77, z + dir * 0.24, 0.54, 0.58, 0.09);
     }
-    if (id === 'grocery') {
-      for (const side of [-1, 1]) {
-        for (const x of [1.86, 3.47]) {
-          box(walnut, x * side, 0.53, 0, 0.76, 1.06, 4.18);
-          for (const y of [0.63, 1.11]) {
-            box(oak, x * side, y, 0, 0.92, 0.09, 4.2);
-            for (let i = 0; i < 9; i++) {
-              const c = [0xd84532, 0xf8b342, 0x8cbe52, 0xffdd6b][Math.floor(i / 3) + (side > 0 ? 1 : 0)];
-              for (const dx of [-0.24, 0.24]) box(c, x * side + dx, y + 0.17, i * 0.45 - 1.8, 0.17, 0.17, 0.18, fruit);
-            }
+    for (const side of [-1, 1])
+      for (const [u, depth] of place.furniture) {
+        const x = u * side;
+        if (id === 'grocery') {
+          box(walnut, x, 0.53, depth, 1.1, 1.06, 4.18);
+          box(oak, x, 1.11, depth, 1.24, 0.09, 4.2);
+          for (let i = 0; i < 9; i++) {
+            const c = [0xd84532, 0xf8b342, 0x8cbe52, 0xffdd6b][(Math.floor(i / 3) + Math.floor(u)) % 4];
+            for (const dx of [-0.28, 0.28]) box(c, x + dx, 1.28, depth + i * 0.45 - 1.8, 0.19, 0.18, 0.19, fruit);
           }
+        } else if (id === 'office') {
+          for (const dx of [-0.87, 0.87]) box(ink, x + dx, 0.38, depth, 0.09, 0.76, 0.75);
+          box(oak, x, 0.79, depth, 2.12, 0.08, 0.86);
+          box(ink, x, 1.04, depth - 0.14, 0.1, 0.42, 0.12);
+          box(ink, x, 1.32, depth - 0.14, 1.02, 0.58, 0.09);
+          box(0x75adc9, x, 1.32, depth - 0.08, 0.91, 0.47, 0.03);
+          box(cream, x, 0.85, depth + 0.24, 0.63, 0.04, 0.18);
+          chair(x, depth + 0.77, 1);
+        } else {
+          round(ink, x, 0.39, depth, 0.14, 0.78);
+          if (id === 'cafe') round(oak, x, 0.8, depth, 0.63, 0.09);
+          else box(cream, x, 0.8, depth, 1.56, 0.09, 1.16);
+          for (const s of [-1, 1]) {
+            chair(x, depth + s * 0.96, s);
+            if (id === 'cafe') {
+              round(cream, x, 0.92, depth + s * 0.37, 0.102, 0.15);
+              round(walnut, x, 1, depth + s * 0.37, 0.086, 0.012);
+            } else round(0xe5d3b7, x, 0.86, depth + s * 0.36, 0.19, 0.035);
+          }
+          round(color, x, 0.94, depth, 0.09, 0.2);
+          box(0x63955d, x, 1.11, depth, 0.14, 0.15, 0.14, fruit);
         }
       }
-    } else {
-      for (const x of [-2.6, 2.6])
-        for (const depth of [-1.2, 1.27]) {
-          if (id === 'office') {
-            for (const dx of [-0.87, 0.87]) box(ink, x + dx, 0.38, depth, 0.09, 0.76, 0.75);
-            box(oak, x, 0.79, depth, 2.12, 0.08, 0.86);
-            box(ink, x, 1.04, depth - 0.14, 0.1, 0.42, 0.12);
-            box(ink, x, 1.32, depth - 0.14, 1.02, 0.58, 0.09);
-            box(0x75adc9, x, 1.32, depth - 0.08, 0.91, 0.47, 0.03);
-            box(cream, x, 0.85, depth + 0.24, 0.63, 0.04, 0.18);
-            chair(x, depth + 0.77, 1);
-          } else {
-            round(ink, x, 0.39, depth, 0.14, 0.78);
-            if (id === 'cafe') round(oak, x, 0.8, depth, 0.63, 0.09);
-            else box(cream, x, 0.8, depth, 1.56, 0.09, 1.16);
-            for (const s of [-1, 1]) {
-              chair(x, depth + s * 0.96, s);
-              if (id === 'cafe') {
-                round(cream, x, 0.92, depth + s * 0.37, 0.102, 0.15);
-                round(walnut, x, 1, depth + s * 0.37, 0.086, 0.012);
-              } else round(0xe5d3b7, x, 0.86, depth + s * 0.36, 0.19, 0.035);
-            }
-            round(color, x, 0.94, depth, 0.09, 0.2);
-            box(0x63955d, x, 1.11, depth, 0.14, 0.15, 0.14, fruit);
-          }
-        }
-    }
-    box(color, 0, 0.5, -2.84, 3.42, 1, 0.72);
-    box(oak, 0, 1.04, -2.84, 3.56, 0.09, 0.84);
-    box(ink, 0.96, 1.29, -2.84, 0.53, 0.4, 0.13);
+    const counter = 1.16 - end;
+    box(color, 0, 0.5, counter, 3.42, 1, 0.72);
+    box(oak, 0, 1.04, counter, 3.56, 0.09, 0.84);
+    box(ink, 0.96, 1.29, counter, 0.53, 0.4, 0.13);
     if (id === 'cafe') {
-      box(ink, -0.7, 1.34, -2.84, 0.89, 0.52, 0.47);
-      box(0xb1bfc1, -0.7, 1.45, -2.56, 0.88, 0.19, 0.13);
-      for (const x of [-0.91, -0.54]) round(cream, x, 1.17, -2.53, 0.094, 0.14);
+      box(ink, -0.7, 1.34, counter, 0.89, 0.52, 0.47);
+      box(0xb1bfc1, -0.7, 1.45, counter + 0.28, 0.88, 0.19, 0.13);
+      for (const x of [-0.91, -0.54]) round(cream, x, 1.17, counter + 0.31, 0.094, 0.14);
     }
   }
-  return floors;
+  function reveal(focus) {
+    for (const { place, interior, facade } of buildings) {
+      interior.visible = focus === place;
+      facade.visible = !interior.visible;
+    }
+  }
+  return { floors, reveal };
 }

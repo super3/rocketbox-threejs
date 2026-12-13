@@ -157,29 +157,30 @@ export function street(scene) {
   const box = builder(site);
   // Leave the footprint open below the descending stairs.
   for (const side of [-1, 1]) {
-    box(0x99b77c, side * 44, -0.45, 0, 62, 0.4, 110);
-    box(0x99b77c, 0, -0.45, side * 32.5, 26, 0.4, 45);
+    box(0x99b77c, side * 86.5, -0.45, 0, 147, 0.4, 320);
+    box(0x99b77c, 0, -0.45, side * 85, 26, 0.4, 150);
   }
   box(0x99b77c, -12.8, -0.45, 0, 0.4, 0.4, 20);
   box(0x99b77c, 12.5, -0.45, 0, 1, 0.4, 20);
   for (const side of [-1, 1]) box(0x99b77c, -0.3, -0.45, side * 9.83, 24.6, 0.4, 0.34);
-  box(0x505d67, 20, -0.24, 0, 8, 0.05, 110);
+  box(0x505d67, 20, -0.24, 0, 8, 0.05, 320);
   for (const x of [14.8, 25.2]) {
-    box(0xd6d1bf, x, -0.18, 0, 2.4, 0.22, 110);
-    for (let z = -54; z < 55; z += 2) box(0xb4b3a7, x, -0.066, z, 2.4, 0.01, 0.026);
+    box(0xd6d1bf, x, -0.18, 0, 2.4, 0.22, 320);
+    for (let z = -158; z < 160; z += 2) box(0xb4b3a7, x, -0.066, z, 2.4, 0.01, 0.026);
   }
-  for (let z = -54; z < 55; z += 4) box(0xffdb8b, 20, -0.208, z, 0.12, 0.02, 2);
-  for (const x of [16.4, 23.6]) box(ivory, x, -0.209, 0, 0.09, 0.015, 110);
-  for (let i = 0; i < 8; i++) box(ivory, 16.92 + i * 0.88, -0.19, 0, 0.47, 0.03, 2.6);
+  for (let z = -158; z < 160; z += 4) box(0xffdb8b, 20, -0.208, z, 0.12, 0.02, 2);
+  for (const x of [16.4, 23.6]) box(ivory, x, -0.209, 0, 0.09, 0.015, 320);
+  for (const z of [-22, 0, 24]) for (let i = 0; i < 8; i++) box(ivory, 16.92 + i * 0.88, -0.19, z, 0.47, 0.03, 2.6);
   box(ivory, 12.78, -0.12, 0, 1.7, 0.2, 3);
   park(site);
-  for (const z of [-9, 9]) {
+  for (const z of [-33, -17, -9, 9, 19, 34]) {
     box(metal, 15.52, 1.94, z, 0.105, 4, 0.105);
     box(metal, 16.13, 3.93, z, 1.3, 0.11, 0.12);
     box(ivory, 16.71, 3.85, z, 0.68, 0.12, 0.38);
   }
   const pavement = site.children.filter((part) => part.position.y < 0);
-  pavement.push(...storefronts(site, builder));
+  const shops = storefronts(site, builder);
+  pavement.push(...shops.floors);
   const shell = new T.Group();
   site.add(shell);
   const wall = builder(shell);
@@ -207,5 +208,5 @@ export function street(scene) {
   for (const z of [-0.17, 0.17]) wall(ivory, 12.43, 1.11, z, 0.06, 0.76, 0.06);
   const entrance = wall(metal, 12.48, 1.25, 0, 0.02, 2.5, 3.7);
   entrance.material = new T.MeshBasicMaterial({ visible: false });
-  return { shell, pavement, entrance };
+  return { shell, pavement, entrance, reveal: shops.reveal };
 }

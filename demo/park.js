@@ -51,8 +51,11 @@ export function park(site) {
       );
     }
   }
-  for (const x of [-15, 12.9]) for (const z of [-19, -13, -7, -3.8, 4.8, 10.5, 16.5]) tree(x, z, x > 0 ? 0.78 : 1.14);
+  for (const x of [-15, 12.9])
+    for (const z of [-37, -31, -12, -7, -3.8, 4.8, 11.5, 36, 42]) tree(x, z, x > 0 ? 0.78 : 1.14);
   for (const x of [28.5, 33, 38, 43]) for (const z of [-14, 14]) tree(x, z, 1.2);
+  for (const x of [1, 5, 9, 28, 33, 38, 43]) for (const z of [-38, 39]) tree(x, z, 1.3);
+  for (const x of [25, 45]) for (const z of [-15, 16]) tree(x === 25 ? 27 : x, z, 0.95);
   for (const x of [29, 44]) for (const z of [-7, -3.7, 5, 9]) tree(x, z, 1);
   for (const z of [-9, 9]) tree(38, z, 0.91);
   shape(cube, 0x88ad69, 37, -0.234, 0, 21.2, 0.04, 25);
