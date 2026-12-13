@@ -121,6 +121,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     }
     const people = building.people().filter((r) => r.level === building.view());
     const targets = people.map((r) => r.avatar.scene);
+    const wc = place.restrooms?.find((r) => r.interior.visible);
+    if (wc) targets.push(wc.toilet, wc.sink, wc.sign);
     if (building.view() === resident.home) targets.push(sofa, bed, toilet, sink, shower, fridge, kitchen, table);
     const hit = ray
       .intersectObjects(targets, true)
@@ -130,6 +132,10 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     const person = people.find((r) => r.avatar.scene === obj);
     if (person && person !== resident) {
       building.focus(person.unit);
+      return;
+    }
+    if (wc && [wc.toilet, wc.sink, wc.sign].includes(obj)) {
+      visitRestroom(wc, obj === wc.sink);
       return;
     }
     const action = new Map([
@@ -304,8 +310,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
   }
 
   // Reverse the same sit clip to plant both feet on the same mark when rising.
-  function* lower(action, reverse) {
-    const mark = marks[action];
+  function* lower(action, reverse, mark = marks[action]) {
+    const base = ground(mark);
     const onBed = action === 'lie';
     const lift = onBed ? 0.127 : 0.023;
     const motion = play(sit, { fade: reverse ? 0 : 0.12, loop: false });
@@ -314,12 +320,12 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     // The first reverse frame must already match the seated end of the clip.
     if (reverse) {
       motion.time = sit.duration;
-      body.position.y = lift;
+      body.position.y = base + lift;
     }
     yield* step(sit.duration / 1.55, (t) => {
       const phase = reverse ? 1 - t : t;
       motion.time = sit.duration * phase;
-      body.position.y = lift * (onBed ? MathUtils.smoothstep(phase, 0.18, 0.56) : ease(phase / 0.47));
+      body.position.y = base + lift * (onBed ? MathUtils.smoothstep(phase, 0.18, 0.56) : ease(phase / 0.47));
       if (onBed) bedProgress = Math.min(0, phase - 0.18);
     });
     if (reverse) {
@@ -327,7 +333,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       return;
     }
     if (onBed) body.position.x -= 0.46;
-    else if (action === 'toilet') body.position.x += 0.46;
+    else if (action === 'toilet') body.position.add(point(0, -0.46).applyQuaternion(body.quaternion));
     else body.position.add(point(0, -0.46).applyQuaternion(sofa.quaternion));
     play(seated, { fade: 0 });
   }
@@ -565,6 +571,64 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     if (target) yield* travel(paths.snap(local(target)), undefined, ticket);
   }
 
+  function visitRestroom(wc, washOnly = false, auto = false) {
+    trip = { level: 0, mode: 'lift', wc, washOnly };
+    select('trip', auto);
+    if (!auto) building.follow(resident);
+  }
+
+  function* useRestroom({ wc, washOnly }, ticket) {
+    const { place, toilet, sink } = wc;
+    const approach = (fixture, offset) => local(fixture.localToWorld(point(0, offset))).setY(0);
+    const facing = yaw(-place.side * quarterTurn);
+    const exit = local(
+      mark(
+        place.x - place.side * (place.restroom.back + place.restroom.depth + 0.6),
+        place.z + place.side * (place.restroom.left + place.restroom.door),
+      ),
+    );
+    // Reserve the room at the entrance, not for the entire walk across town.
+    yield* travel(exit, undefined, ticket);
+    while (wc.occupied && ticket === revision) yield;
+    if (ticket !== revision) return;
+    wc.occupied = true;
+    try {
+      if (!washOnly) {
+        const seat = approach(toilet, 0.59);
+        yield* travel(seat, facing, ticket);
+        if (ticket !== revision) return;
+        yield* step(0.4, (t) => wc.closeDoor(ease(t)));
+        if (ticket !== revision) return;
+        yield* lower('toilet', false, seat);
+        let elapsed = 0;
+        while (elapsed < 4 && ticket === revision) elapsed += yield;
+        if (ticket === revision) needs.refill('Bladder');
+        yield* lower('toilet', true, seat);
+        if (ticket !== revision) return;
+      }
+      yield* travel(approach(sink, 0.58), facing + Math.PI, ticket);
+      if (ticket !== revision) return;
+      if (washOnly) yield* step(0.4, (t) => wc.closeDoor(ease(t)));
+      yield* effectFor(washing, 5, 0.6, ticket, sink, local);
+      if (ticket !== revision) return;
+      needs.refill('Hygiene');
+      yield* step(0.4, (t) => wc.closeDoor(1 - ease(t)));
+      if (ticket === revision) yield* travel(exit, facing, ticket);
+    } finally {
+      wc.closeDoor(0);
+      wc.occupied = false;
+    }
+  }
+
+  function* effectFor(effect, duration, fade, ticket, ...args) {
+    let elapsed = 0;
+    while (elapsed < duration && ticket === revision) {
+      elapsed += yield;
+      effect.pose(elapsed, ease(elapsed / fade) * ease((duration - elapsed) / fade), ...args);
+    }
+    effect.reset();
+  }
+
   function* change() {
     while (phoneWeight > 0) phoneWeight = Math.max(0, phoneWeight - (yield) / 1.2);
     phoneTime = 0;
@@ -575,8 +639,10 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     do {
       ticket = revision;
       const destination = requested === 'cook' ? 'meal' : requested;
-      if (destination === 'trip') yield* journey(trip, ticket);
-      else {
+      if (destination === 'trip') {
+        yield* journey(trip, ticket);
+        if (ticket === revision && trip.wc) yield* useRestroom(trip, ticket);
+      } else {
         if (destination !== 'walk' && resident.level !== resident.home)
           yield* journey({ level: resident.home }, ticket);
         if (ticket === revision) yield* travel(marks[destination], angles[destination], ticket);
@@ -594,12 +660,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       }
     } else if (next === 'shower' || next === 'wash') {
       const [effect, duration, fade] = next === 'shower' ? [rinse, 10, 0.8] : [washing, 5, 0.6];
-      let elapsed = 0;
-      while (elapsed < duration && ticket === revision) {
-        elapsed += yield;
-        effect.pose(elapsed, ease(elapsed / fade) * ease((duration - elapsed) / fade));
-      }
-      effect.reset();
+      yield* effectFor(effect, duration, fade, ticket);
     }
     if (ticket === revision) {
       if (next === 'wash' || next === 'shower') needs.refill('Hygiene');
@@ -610,6 +671,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       manualUntil = performance.now() + 12000;
     } else if (next !== 'meal' && next !== 'cook') current = next;
     completed = ticket;
+    if (ticket === revision && next === 'trip') automatic = false;
     if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
       const followUp = needs.nextAction();
       if (next === 'stand' || (next === 'meal' && !followUp)) automatic = false;
@@ -661,7 +723,19 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (sleeping && automatic && !needs.rested()) return;
       if (sleeping && automatic && !action) select('stand', true);
       if (action) {
-        if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
+        const position = local(body.position);
+        const wc =
+          action === 'toilet' &&
+          !resident.level &&
+          building
+            .place(0)
+            .restrooms.find(
+              ({ place }) =>
+                Math.abs(position.x - place.x) <= place.depth / 2 &&
+                Math.abs(position.z - mark(0, place.z).z) <= place.width / 2,
+            );
+        if (wc) visitRestroom(wc, false, true);
+        else if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
         else select(action, true);
       } else if (resident.level === resident.home && standing && performance.now() - idleSince >= 30000) select('sit');
     }

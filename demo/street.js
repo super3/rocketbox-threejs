@@ -150,7 +150,7 @@ export function lobby(parent, level) {
   return { floor, lift, stairs, openLift, indicator, entry, raise };
 }
 
-export function street(scene) {
+export function street(scene, fixtures) {
   const site = new T.Group();
   site.position.z = center;
   scene.add(site);
@@ -179,7 +179,7 @@ export function street(scene) {
     box(ivory, 16.71, 3.85, z, 0.68, 0.12, 0.38);
   }
   const pavement = site.children.filter((part) => part.position.y < 0);
-  const shops = storefronts(site, builder);
+  const shops = storefronts(site, builder, fixtures);
   pavement.push(...shops.floors);
   const shell = new T.Group();
   site.add(shell);
@@ -208,5 +208,5 @@ export function street(scene) {
   for (const z of [-0.17, 0.17]) wall(ivory, 12.43, 1.11, z, 0.06, 0.76, 0.06);
   const entrance = wall(metal, 12.48, 1.25, 0, 0.02, 2.5, 3.7);
   entrance.material = new T.MeshBasicMaterial({ visible: false });
-  return { shell, pavement, entrance, reveal: shops.reveal };
+  return { shell, pavement, entrance, reveal: shops.reveal, restrooms: shops.restrooms };
 }

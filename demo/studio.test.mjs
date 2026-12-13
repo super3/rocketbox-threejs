@@ -196,7 +196,7 @@ test('both sides of the street have return routes through each business entrance
     const dest = mark(place.x, place.z);
     assert.ok(paths.snap(dest).distanceTo(dest) < 0.06);
     for (const [u, v] of place.furniture) {
-      assert.ok(!paths.open(place.x - place.side * v, center + place.z + u));
+      assert.ok(!paths.open(place.x - place.side * v, center + place.z + place.side * u));
     }
     for (const [from, to] of [
       [stops.sidewalk, dest],
@@ -249,5 +249,44 @@ test('businesses occupy independent lots and share marked crossings', () => {
     const samples = walkingCurve(start, paths.path(start, end), paths.clear).getSpacedPoints(600);
     assert.ok(samples.some((p) => Math.abs(p.x - 20) < 0.1 && Math.abs(p.z - center - crossing) < 0.83));
     assert.ok(samples.at(-1).distanceTo(end) < 0.01);
+  }
+});
+
+test('public restroom paths enter through the doorway and reach both fixtures', () => {
+  const paths = streetPaths();
+  const businesses = places.filter((p) => p.restroom);
+  assert.deepEqual(
+    businesses.map((p) => p.id),
+    ['cafe', 'grocery', 'office'],
+  );
+  for (const p of businesses) {
+    const r = p.restroom;
+    const at = (u, v) => mark(p.x - p.side * (r.back + v), p.z + p.side * (r.left + u));
+    const door = at(r.door, r.depth);
+    for (const obstacle of [at(0, 1.7), at(0.4, r.depth), at(r.sink, 0.56), at(r.toilet, 0.66)])
+      assert.ok(!paths.open(obstacle.x, obstacle.z));
+    const lobby = mark(p.x, p.z),
+      seat = at(r.toilet, 1.25),
+      wash = at(r.sink, 1.14),
+      exit = at(r.door, r.depth + 0.6);
+    for (const [start, end] of [
+      [lobby, seat],
+      [seat, wash],
+      [wash, exit],
+      [exit, lobby],
+    ]) {
+      assert.ok(paths.open(end.x, end.z), p.name);
+      const samples = walkingCurve(start, paths.path(start, end), paths.clear).getSpacedPoints(500);
+      assert.ok(
+        samples.every((v) => paths.open(v.x, v.z)),
+        p.name,
+      );
+      assert.ok(samples.at(-1).distanceTo(end) < 0.01, p.name);
+      if (start === lobby || end === exit)
+        assert.ok(
+          samples.some((v) => v.distanceTo(door) < 0.39),
+          p.name,
+        );
+    }
   }
 });

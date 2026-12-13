@@ -21,7 +21,6 @@ async function start() {
   ]);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe1e6e8);
-  const { shell, pavement, entrance, reveal } = street(scene);
   const rotated = [];
   const template = document.querySelector('.needs');
   const plans = buildingPlan(Number(new URLSearchParams(location.search).get('seed') ?? 42));
@@ -120,6 +119,7 @@ async function start() {
   const levels = plans.map(buildFloor);
   template.remove();
   const people = levels.flatMap((f) => f.residents);
+  const { shell, pavement, entrance, reveal, restrooms } = street(scene, people[1].room);
   let current = levels[0],
     active = people[1],
     view = 0,
@@ -128,6 +128,7 @@ async function start() {
   const outdoors = {
     level: 0,
     floors: pavement,
+    restrooms,
     routes: [outsidePaths, reversePaths(outsidePaths)],
     transit: [entrance],
     stairs: [],

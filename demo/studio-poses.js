@@ -37,17 +37,21 @@ export function handWashing(avatar, sink) {
     original.clear();
     stream.visible = false;
   }
-  function pose(t, weight) {
+  function pose(t, weight, basin = sink, toLocal = (p) => p) {
+    if (stream.parent !== basin) basin.add(stream);
+    const targetPoint = (p) => toLocal(basin.localToWorld(p));
+    const orientation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), avatar.scene.rotation.y - Math.PI);
     stream.visible = weight > 0.75;
     if (weight <= 0) return;
     for (const joint of [spine, head, ...arms.flat()]) original.set(joint, joint.quaternion.clone());
     const bend = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.65);
+    bend.premultiply(orientation).multiply(orientation.clone().invert());
     rotate(spine, bend, weight);
     rotate(head, bend, 0.65 * weight);
     arms.forEach(([upper, fore, hand, finger], i) => {
       const side = i ? 1 : -1;
       const rub = Math.sin(t * 10) * side;
-      const wrist = sink.localToWorld(new Vector3(side * 0.061, 0.974 + 0.014 * side, 0.061 + rub * 0.028));
+      const wrist = targetPoint(new Vector3(side * 0.061, 0.974 + 0.014 * side, 0.061 + rub * 0.028));
       const shoulder = world(upper),
         elbow = world(fore);
       const a = shoulder.distanceTo(elbow),
@@ -56,19 +60,14 @@ export function handWashing(avatar, sink) {
       const distance = Math.min(a + b - 0.001, axis.length());
       axis.normalize();
       const along = (a * a - b * b + distance * distance) / (2 * distance);
-      const out = new Vector3(side, -0.8, 0.4);
+      const out = new Vector3(side, -0.8, 0.4).applyQuaternion(orientation);
       out.addScaledVector(axis, -out.dot(axis)).normalize();
       const target = shoulder
         .addScaledVector(axis, along)
         .addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
       aim(upper, fore, target, weight);
       aim(fore, hand, wrist, weight);
-      aim(
-        hand,
-        finger,
-        sink.localToWorld(new Vector3(-side * 0.012, 0.95 + side * 0.012, -0.048 + rub * 0.028)),
-        weight,
-      );
+      aim(hand, finger, targetPoint(new Vector3(-side * 0.012, 0.95 + side * 0.012, -0.048 + rub * 0.028)), weight);
     });
   }
   return {
