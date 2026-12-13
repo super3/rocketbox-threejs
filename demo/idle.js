@@ -1,3 +1,4 @@
+import { morningNeeds } from './routines.js';
 import { places } from './places.js';
 import * as THREE from 'three';
 import { loadAvatar, loadClipSet } from 'rocketbox-threejs';
@@ -95,6 +96,7 @@ async function start() {
       template.before(panel);
       return {
         ...spec,
+        levels: morningNeeds(unit, spec.levels),
         carrier,
         level,
         home: level,
@@ -119,7 +121,7 @@ async function start() {
   const levels = plans.map(buildFloor);
   template.remove();
   const people = levels.flatMap((f) => f.residents);
-  const { shell, pavement, entrance, reveal, restrooms } = street(scene, people[1].room);
+  const { shell, pavement, entrance, reveal, restrooms, refreshments } = street(scene, people[1].room);
   let current = levels[0],
     active = people[1],
     view = 0,
@@ -129,6 +131,7 @@ async function start() {
     level: 0,
     floors: pavement,
     restrooms,
+    refreshments,
     routes: [outsidePaths, reversePaths(outsidePaths)],
     transit: [entrance],
     stairs: [],
@@ -139,6 +142,7 @@ async function start() {
   canvas.addEventListener('pointerdown', () => {
     neighborhood.open = false;
   });
+  const locationLabel = document.querySelector('#location');
   const menu = document.querySelector('#trip-menu');
   menu.onclick = () => menu.hidePopover();
   const travelBar = document.querySelector('#travel');
@@ -182,8 +186,6 @@ async function start() {
     for (const r of [...people].sort((a, b) => a.unit - b.unit))
       chooser.add(new Option(r.unit + ' · ' + r.name, String(r.unit)));
     chooser.value = String(view);
-    document.querySelector('#location').textContent =
-      active.name + ' · ' + (active.level ? 'Floor ' + active.level : 'Outside');
     menu.hidePopover();
   }
   function nearby(point) {
@@ -294,11 +296,13 @@ async function start() {
       for (const button of document.querySelectorAll('[data-level]'))
         button.setAttribute('aria-pressed', String(Number(button.dataset.level) === r.level && !button.dataset.mode));
       refresh();
-    } else if (r.active) follow(r);
-    else refresh();
+    } else if (r.active && view === r.unit) follow(r);
+    else r.carrier.visible = r.level === current.level;
   }
+  const started = performance.now();
   for (const r of people) {
     const building = {
+      started,
       texting: male.clipFor('phone_text', max),
       paths: place(r.home).routes[+r.back],
       place,
@@ -337,6 +341,8 @@ async function start() {
     if (travelButtons[0].disabled !== !!active.locked) {
       for (const button of travelButtons) button.disabled = !!active.locked;
     }
+    const label = active.name + ' · ' + (active.activity || (active.level ? 'Floor ' + active.level : 'Outside'));
+    if (locationLabel.textContent !== label) locationLabel.textContent = label;
     if (view === active.unit && active.pose === 'moving') {
       const p = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position.clone();
       p.y = Math.max(0, p.y) + 0.6;

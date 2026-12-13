@@ -1,9 +1,19 @@
+import { appointment } from './routines.js';
 import { opposite } from './building.js';
 import { stops, stairPoint, mark, streetHeight } from './transit.js';
 import { studioNeeds } from './studio-needs.js';
 
 import { walkingCycle, walkingCurve, steer, turningArc } from './studio-walk.js';
-import { phonePose, mealPose, showering, bedTransfer, footPlants, handWashing, restingLimbs } from './studio-poses.js';
+import {
+  tablePose,
+  phonePose,
+  mealPose,
+  showering,
+  bedTransfer,
+  footPlants,
+  handWashing,
+  restingLimbs,
+} from './studio-poses.js';
 import { AvatarAnimator } from 'rocketbox-threejs';
 import { Vector2, Vector3, Raycaster, MathUtils, RingGeometry, Mesh, MeshBasicMaterial } from 'three';
 
@@ -57,7 +67,12 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
   ring.rotation.x = -Math.PI / 2;
   body.parent.add(ring);
   let revision = 0;
-  const needs = studioNeeds(resident);
+  const needs = studioNeeds(resident, building.started);
+  const atTable = tablePose(avatar);
+  let refreshment;
+  let skippedDay = -1,
+    seatedActivity,
+    deskTime = 0;
   const phone = phonePose(avatar, furniture.phone, animator.bind(building.texting));
   let phoneTime = 0,
     phoneWeight = 0,
@@ -77,6 +92,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
   let automatic = false;
   let manualUntil = 0;
   function select(action, auto = false) {
+    if (!auto) skippedDay = Math.floor(needs.minute / 1440);
     if (!auto && automatic) manualUntil = performance.now() + 10000;
     automatic = auto;
     revision++;
@@ -87,7 +103,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       ring.position.y = ground(marks.walk) + 0.046;
     }
   }
-  select(current);
+  ring.visible = false;
 
   // A tap picks the furniture. A drag or pinch belongs to OrbitControls.
   const ray = new Raycaster();
@@ -333,7 +349,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       return;
     }
     if (onBed) body.position.x -= 0.46;
-    else if (action === 'toilet') body.position.add(point(0, -0.46).applyQuaternion(body.quaternion));
+    else if (action !== 'sit') body.position.add(point(0, -0.46).applyQuaternion(body.quaternion));
     else body.position.add(point(0, -0.46).applyQuaternion(sofa.quaternion));
     play(seated, { fade: 0 });
   }
@@ -629,6 +645,65 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     effect.reset();
   }
 
+  function* attend(plan, ticket) {
+    const { place, side, end } = plan;
+    const approach = local(plan.approach);
+    const aisle = yaw(side > 0 ? 0 : Math.PI);
+    const turn = place.side * side * quarterTurn;
+    const chair = local(plan.chair).setY(ground(approach) + 0.023);
+    const pivot = (t) => {
+      body.rotation.y = aisle + turn * ease(t);
+      body.position.copy(chair).add(point(0, 0.18 * (1 - ease(t))).applyQuaternion(body.quaternion));
+    };
+    const table = building.place(0).refreshments.get(place)[plan.index];
+    const office = place.id === 'office';
+    while (ticket === revision && needs.minute < end) {
+      yield* travel(approach, aisle, ticket);
+      if (ticket !== revision || needs.minute >= end) break;
+      yield* lower('chair', false, approach);
+      yield* step(0.7, pivot);
+      if (office) table.display.visible = true;
+      deskTime = 0;
+      let nextSip = 4;
+      while (ticket === revision && needs.minute < end) {
+        const need = needs.nextAction();
+        const snack = need === 'meal' && table.apple.visible;
+        if (need && !snack) break;
+        if (snack || (!office && deskTime >= nextSip)) {
+          seatedActivity = snack ? 'Snack break' : 'At café';
+          const item = snack ? table.apple : table.cup;
+          refreshment = { item, origin: item.position.clone(), t: 0 };
+          yield* step(4, (t) => (refreshment.t = t));
+          item.position.copy(refreshment.origin);
+          refreshment = null;
+          if (snack) {
+            item.visible = false;
+            needs.refill('Hunger');
+          }
+          nextSip = deskTime + 24;
+          continue;
+        }
+        seatedActivity = office ? (needs.minute >= plan.start ? 'Working' : 'At desk') : 'At café';
+        deskTime += yield;
+      }
+      if (office) table.display.visible = false;
+      seatedActivity = null;
+      yield* step(0.7, (t) => pivot(1 - t));
+      yield* lower('chair', true, approach);
+      if (ticket !== revision || needs.minute >= end) break;
+      const action = needs.nextAction();
+      if (action === 'toilet' || action === 'shower') {
+        const wc = building.place(0).restrooms.find((r) => r.place === place);
+        yield* useRestroom({ wc, washOnly: action === 'shower' }, ticket);
+      } else break;
+    }
+    table.apple.visible = true;
+    if (ticket !== revision) return;
+    const action = needs.nextAction();
+    if (action) select(action, true);
+    else yield* journey({ level: resident.home, mode: 'lift', target: local(home) }, ticket);
+  }
+
   function* change() {
     while (phoneWeight > 0) phoneWeight = Math.max(0, phoneWeight - (yield) / 1.2);
     phoneTime = 0;
@@ -641,6 +716,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       const destination = requested === 'cook' ? 'meal' : requested;
       if (destination === 'trip') {
         yield* journey(trip, ticket);
+        if (ticket === revision && trip.plan) yield* attend(trip.plan, ticket);
         if (ticket === revision && trip.wc) yield* useRestroom(trip, ticket);
       } else {
         if (destination !== 'walk' && resident.level !== resident.home)
@@ -672,7 +748,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     } else if (next !== 'meal' && next !== 'cook') current = next;
     completed = ticket;
     if (ticket === revision && next === 'trip') automatic = false;
-    if (ticket === revision && next !== 'lie' && (automatic || next === 'shower')) {
+    if (ticket === revision && next !== 'lie' && next !== 'sit' && (automatic || next === 'shower')) {
       const followUp = needs.nextAction();
       if (next === 'stand' || (next === 'meal' && !followUp)) automatic = false;
       else select(followUp || 'stand', true);
@@ -682,6 +758,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
   let transition,
     completed = revision;
   return (dt) => {
+    atTable.reset();
     phone.reset();
     food.reset();
     resting.reset();
@@ -701,12 +778,15 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (transition.next(dt).done) transition = null;
       if (!washing.active && !rinse.active) animator.mixer.update(0);
     }
+    if (refreshment) atTable.lift(refreshment, local);
+    else if (seatedActivity === 'Working') atTable.type(deskTime);
+    resident.activity = seatedActivity;
     food.pose(mealStage, mealTime);
     feet.support(striding && !plant);
     if (plant) plant();
     if (bedProgress !== undefined) transfer.pose(bedProgress);
     if (restWeight > 0) resting.pose(restWeight, MathUtils.smoothstep(bedProgress ?? 1, 0.78, 0.9));
-    const pose = transition || revision !== completed ? 'moving' : current;
+    const pose = seatedActivity || (transition || revision !== completed ? 'moving' : current);
     if (pose === 'sit') {
       phoneTime += dt;
       phoneWeight = Math.min(1, phoneWeight + dt / 1.2);
@@ -716,7 +796,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     if (!standing || idleSince === null) idleSince = performance.now();
     resident.pose = pose;
     if (resident.active) canvas.dataset.pose = pose;
-    needs.update(pose === 'lie');
+    needs.update(pose === 'lie', !!seatedActivity);
     if (!transition && completed === revision && performance.now() >= manualUntil) {
       const sleeping = current === 'lie';
       const action = needs.nextAction(sleeping);
@@ -737,7 +817,14 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
         if (wc) visitRestroom(wc, false, true);
         else if (action === 'toilet' && current === 'toilet') needs.refill('Bladder');
         else select(action, true);
-      } else if (resident.level === resident.home && standing && performance.now() - idleSince >= 30000) select('sit');
+      } else {
+        const plan = skippedDay === Math.floor(needs.minute / 1440) ? null : appointment(resident.unit, needs.minute);
+        if (plan && !sleeping && (resident.level === 0 || needs.minute < plan.end - 65)) {
+          trip = { level: 0, mode: 'lift', plan };
+          select('trip', true);
+        } else if (resident.level === resident.home && standing && performance.now() - idleSince >= 30000)
+          select('sit', true);
+      }
     }
   };
 }

@@ -64,6 +64,10 @@ export const places = [
   return { ...p, restroom, side, x: p.front + (side * p.depth) / 2 };
 });
 
+export function seatOffset(id) {
+  return id === 'office' ? 0.84 : 0.96;
+}
+
 export function businessAccess(x, z) {
   for (const p of places) {
     const lateral = Math.abs(z - p.z);
@@ -86,9 +90,15 @@ export function businessAccess(x, z) {
         if (v > r.depth - 0.36 && Math.abs(u - r.door) > 0.38) return false;
       }
     }
-    return !p.furniture.some(
-      ([u, v, w, d]) => Math.abs(xLocal - u) < w / 2 + 0.32 && Math.abs(depth - v) < d / 2 + 0.32,
-    );
+    return !p.furniture.some(([u, v, w, d]) => {
+      const dx = Math.abs(xLocal - u),
+        dz = depth - v;
+      if (p.id === 'office')
+        return (dx < 1.38 && Math.abs(dz) < 0.75) || (dx < 0.59 && Math.abs(dz - seatOffset(p.id)) < 0.61);
+      if (p.id === 'cafe')
+        return dx * dx + dz * dz < 0.95 ** 2 || (dx < 0.59 && Math.abs(Math.abs(dz) - seatOffset(p.id)) < 0.61);
+      return dx < w / 2 + 0.32 && Math.abs(dz) < d / 2 + 0.32;
+    });
   }
   return false;
 }
@@ -271,8 +281,46 @@ function publicRestroom(interior, builder, place, fixtures) {
   return { place, interior, toilet, sink, sign, closeDoor };
 }
 
+// Share one screen and keyboard texture across the office.
+function officeMaterials() {
+  function surface(w, h, paint) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    paint(canvas.getContext('2d'));
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    return new T.MeshBasicMaterial({ map });
+  }
+  const screen = surface(256, 128, (ctx) => {
+    ctx.fillStyle = '#e9f3ef';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = '#28645a';
+    ctx.fillRect(0, 0, 256, 16);
+    ctx.fillRect(0, 0, 36, 128);
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = i === 0 ? '#dd9b55' : '#86aba8';
+      ctx.fillRect(6, 25 + i * 14, 22, 5);
+      ctx.fillRect(46, 25 + i * 14, 40 + ((i * 23) % 42), 5);
+      ctx.fillStyle = '#438991';
+      const h = 25 + ((i * 33) % 61);
+      ctx.fillRect(138 + i * 16, 116 - h, 11, h);
+    }
+  });
+  const keys = surface(336, 96, (ctx) => {
+    ctx.fillStyle = '#596565';
+    ctx.fillRect(0, 0, 336, 96);
+    ctx.fillStyle = '#f5eedc';
+    for (let i = 0; i < 14; i++) for (let j = 0; j < 4; j++) ctx.fillRect(i * 24 + 2, j * 24 + 2, 20, 20);
+    ctx.fillRect(98, 74, 140, 20);
+  });
+  return { screen, keys };
+}
+
 export function storefronts(site, builder, fixtures) {
+  const { screen, keys } = officeMaterials();
   const restrooms = [];
+  const refreshments = new Map();
   const walkway = builder(site);
   const floors = [],
     buildings = [];
@@ -355,7 +403,17 @@ export function storefronts(site, builder, fixtures) {
       box(color, x, 0.77, z + dir * 0.24, 0.54, 0.58, 0.09);
     }
     if (place.restroom) restrooms.push(publicRestroom(interior, builder, place, fixtures));
+    const tables = [];
+    refreshments.set(place, tables);
     for (const [x, depth] of place.furniture) {
+      const table = {};
+      tables.push(table);
+      if (id === 'office' || id === 'cafe') {
+        const dx = id === 'office' ? 0.46 : 0.28;
+        const dz = id === 'office' ? 0.28 : 0.34;
+        round(cream, x + dx, 0.85, depth + dz, 0.14, 0.02);
+        table.apple = box(0xc84831, x + dx, 0.938, depth + dz, 0.078, 0.082, 0.078, fruit);
+      }
       const u = Math.abs(x);
       if (id === 'grocery') {
         box(walnut, x, 0.53, depth, 1.1, 1.06, 4.18);
@@ -369,18 +427,27 @@ export function storefronts(site, builder, fixtures) {
         box(oak, x, 0.79, depth, 2.12, 0.08, 0.86);
         box(ink, x, 1.04, depth - 0.14, 0.1, 0.42, 0.12);
         box(ink, x, 1.32, depth - 0.14, 1.02, 0.58, 0.09);
-        box(0x75adc9, x, 1.32, depth - 0.08, 0.91, 0.47, 0.03);
-        box(cream, x, 0.85, depth + 0.24, 0.63, 0.04, 0.18);
-        chair(x, depth + 0.77, 1);
+        table.display = new T.Mesh(new T.PlaneGeometry(0.91, 0.47), screen);
+        table.display.position.set(x, 1.32, depth - 0.09);
+        table.display.visible = false;
+        interior.add(table.display);
+        const keyboard = new T.Mesh(new T.PlaneGeometry(0.62, 0.17), keys);
+        keyboard.position.set(x, 0.871, depth + 0.32);
+        keyboard.rotation.x = -Math.PI / 2;
+        interior.add(keyboard);
+        box(cream, x, 0.85, depth + 0.32, 0.63, 0.04, 0.18);
+        chair(x, depth + seatOffset(id), 1);
       } else {
         round(ink, x, 0.39, depth, 0.14, 0.78);
         if (id === 'cafe') round(oak, x, 0.8, depth, 0.63, 0.09);
         else box(cream, x, 0.8, depth, 1.56, 0.09, 1.16);
         for (const s of [-1, 1]) {
-          chair(x, depth + s * 0.96, s);
+          chair(x, depth + s * seatOffset(id), s);
           if (id === 'cafe') {
-            round(cream, x, 0.92, depth + s * 0.37, 0.102, 0.15);
-            round(walnut, x, 1, depth + s * 0.37, 0.086, 0.012);
+            const cup = round(cream, x, 0.92, depth + s * 0.42, 0.085, 0.15);
+            const coffee = round(walnut, x, 0.997, depth + s * 0.42, 0.075, 0.012);
+            cup.attach(coffee);
+            if (s === 1) table.cup = cup;
           } else round(0xe5d3b7, x, 0.86, depth + s * 0.36, 0.19, 0.035);
         }
         round(color, x, 0.94, depth, 0.09, 0.2);
@@ -403,5 +470,5 @@ export function storefronts(site, builder, fixtures) {
       facade.visible = !interior.visible;
     }
   }
-  return { floors, reveal, restrooms };
+  return { floors, reveal, restrooms, refreshments };
 }

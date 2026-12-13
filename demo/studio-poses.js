@@ -522,3 +522,43 @@ export function phonePose(avatar, phone, clip) {
   }
   return { pose, reset };
 }
+
+// Layer alternating keystrokes over the seated idle clip.
+export function tablePose(avatar) {
+  const arms = ['L', 'R'].map((side) =>
+    ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map((name) => avatar.getBone('Bip01 ' + side + ' ' + name)),
+  );
+  const saved = new Map();
+  function reset() {
+    for (const [joint, q] of saved) joint.quaternion.copy(q);
+    saved.clear();
+  }
+  function lift({ item, origin, t }, local) {
+    const [upper, fore, hand, finger] = arms[1];
+    for (const joint of arms[1]) saved.set(joint, joint.quaternion.clone());
+    const offset = (x, y, z) => new Vector3(x, y, z).applyQuaternion(avatar.scene.quaternion);
+    const weight = MathUtils.smoothstep(t, 0, 0.2) * (1 - MathUtils.smoothstep(t, 0.8, 1));
+    const raised = MathUtils.smoothstep(t, 0.2, 0.46) * (1 - MathUtils.smoothstep(t, 0.57, 0.8));
+    const target = local(item.parent.localToWorld(origin.clone()));
+    target.lerp(world(avatar.getBone('Bip01 Head')).add(offset(0, -0.115, 0.17)), raised);
+    item.position.copy(item.parent.worldToLocal(local(target)));
+    const wrist = target.clone().add(offset(-0.1, -0.035, -0.058));
+    reach(upper, fore, hand, wrist, offset(-1, -0.5, -0.2), weight);
+    aim(hand, finger, target, weight);
+  }
+  function type(t) {
+    const body = avatar.scene;
+    const weight = MathUtils.smoothstep(t, 0, 0.6);
+    arms.forEach(([upper, fore, hand, finger], i) => {
+      const side = i ? -1 : 1;
+      for (const joint of arms[i]) saved.set(joint, joint.quaternion.clone());
+      const tap = 0.016 * Math.sin(t * 16 + side * 1.6) * Math.max(0, Math.sin(t * 1.8) + 0.6);
+      const wrist = new Vector3(side * 0.135 + 0.025 * Math.sin(t * 4), 0.914 + tap, 0.414)
+        .applyQuaternion(body.quaternion)
+        .add(body.position);
+      reach(upper, fore, hand, wrist, new Vector3(side, -1, -0.5).applyQuaternion(body.quaternion), weight);
+      aim(hand, finger, wrist.add(new Vector3(0, -0.049, 0.113).applyQuaternion(body.quaternion)), weight);
+    });
+  }
+  return { reset, type, lift };
+}

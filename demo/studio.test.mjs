@@ -1,3 +1,4 @@
+import { appointment, morningNeeds } from './routines.js';
 import { places } from './places.js';
 import { streetPaths, mark, stops, stairPoint } from './transit.js';
 import assert from 'node:assert/strict';
@@ -289,4 +290,59 @@ test('public restroom paths enter through the doorway and reach both fixtures', 
         );
     }
   }
+});
+
+test('weekday shifts end at five, repeat on Monday and leave unassigned residents free', () => {
+  const minute = (day) => day * 1440 + 540;
+  const plan = buildingPlan().flat();
+  const workers = plan.filter((r) => appointment(r.unit, 540)?.place.id === 'office');
+  assert.equal(workers.length, 5);
+  for (const { unit } of workers) {
+    assert.equal(appointment(unit, minute(0)).start, 540);
+    assert.equal(appointment(unit, minute(4)).end, 4 * 1440 + 17 * 60);
+    assert.equal(appointment(unit, 17 * 60), undefined);
+    assert.equal(appointment(unit, minute(5)), undefined);
+    assert.equal(appointment(unit, minute(6)), undefined);
+    assert.equal(appointment(unit, minute(7)).start, minute(7));
+  }
+  assert.equal(appointment(102, 540), undefined);
+  assert.equal(appointment(104, 540).place.id, 'cafe');
+  assert.equal(appointment(104, 840), undefined);
+  assert.equal(appointment(303, 840).place.id, 'cafe');
+});
+
+test('scheduled residents can reach distinct seats from both apartment rows', () => {
+  const paths = streetPaths();
+  const seats = new Set();
+  for (const { unit, back } of buildingPlan().flat()) {
+    const plan = appointment(unit, 560) || appointment(unit, 840);
+    if (!plan) continue;
+    const { chair, approach, place } = plan;
+    assert.ok(!seats.has(chair.toArray().join()));
+    seats.add(chair.toArray().join());
+    assert.ok(!paths.open(chair.x, chair.z));
+    const grid = back ? reversePaths(paths) : paths;
+    const local = (v) => (back ? opposite(v) : v);
+    const start = local(mark(place.x, place.z)),
+      end = local(approach);
+    assert.ok(grid.snap(end).distanceTo(end) < 0.08);
+    const curve = walkingCurve(start, grid.path(start, end), grid.clear);
+    assert.ok(
+      curve.getSpacedPoints(300).every((p) => grid.open(p.x, p.z)),
+      String(unit),
+    );
+  }
+  assert.equal(seats.size, 9);
+});
+
+test('commuters retain staggered needs and sitting still drains each meter', () => {
+  const plan = buildingPlan().flat();
+  const max = plan.find((r) => r.unit === 102);
+  assert.equal(morningNeeds(max.unit, max.levels), undefined);
+  const worker = plan.find((r) => r.unit === 302);
+  const initial = morningNeeds(worker.unit, worker.levels);
+  const state = residentNeeds(worker.unit, initial);
+  state.advance(30, false, true);
+  for (const [key, value] of Object.entries(initial)) assert.ok(state.levels[key] < value);
+  assert.ok(state.levels.Energy > initial.Energy - (30 * 100) / 480);
 });

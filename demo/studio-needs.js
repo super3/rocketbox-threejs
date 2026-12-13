@@ -25,9 +25,11 @@ export function residentNeeds(unit, initial = startingNeeds[unit]) {
   const levels = { ...initial };
   return {
     levels,
-    advance(seconds, sleeping = false) {
+    advance(seconds, sleeping = false, seated = false) {
       for (const [name, minutes] of definitions) {
-        const rate = sleeping && name === 'Energy' ? 5 : -100 / (60 * minutes);
+        // Seated activities burn less energy than moving around the apartment.
+        const effort = seated ? (name === 'Energy' ? 0.32 : name === 'Hunger' ? 0.55 : 1) : 1;
+        const rate = sleeping && name === 'Energy' ? 5 : (-100 * effort) / (60 * minutes);
         levels[name] = Math.max(0, Math.min(100, levels[name] + seconds * rate));
       }
     },
@@ -50,7 +52,7 @@ export function residentNeeds(unit, initial = startingNeeds[unit]) {
   };
 }
 
-export function studioNeeds(resident) {
+export function studioNeeds(resident, started) {
   const state = residentNeeds(resident.unit, resident.levels);
   const panel = resident.panel;
   const meters = new Map();
@@ -80,12 +82,10 @@ export function studioNeeds(resident) {
   });
   const day = document.getElementById('day');
   const time = document.getElementById('time');
-  const started = performance.now();
+
   let last = started;
   let shownMinute;
-  function updateClock(now) {
-    // Day one begins at 8 AM. One real second advances one game minute.
-    const minutes = 8 * 60 + Math.floor((now - started) / 1000);
+  function updateClock(minutes) {
     if (minutes === shownMinute) return;
     shownMinute = minutes;
     const hour = Math.floor(minutes / 60) % 24;
@@ -94,13 +94,16 @@ export function studioNeeds(resident) {
   }
   return {
     ...state,
-    update(sleeping) {
+    minute: 480,
+    update(sleeping, seated) {
       // Use elapsed time independently of the animation's frame-time cap.
       const now = performance.now();
-      if (resident.unit === 102) updateClock(now);
+      // Day one starts at 8 AM. Each second advances one game minute.
+      this.minute = 480 + Math.floor((now - started) / 1000);
+      if (resident.unit === 102) updateClock(this.minute);
       const seconds = (now - last) / 1000;
       last = now;
-      state.advance(seconds, sleeping);
+      state.advance(seconds, sleeping, seated);
       for (const [name, m] of meters) {
         const percent = Math.round(state.levels[name]);
         m.el.classList.toggle('low', state.levels[name] <= low);

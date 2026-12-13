@@ -208,5 +208,12 @@ export function street(scene, fixtures) {
   for (const z of [-0.17, 0.17]) wall(ivory, 12.43, 1.11, z, 0.06, 0.76, 0.06);
   const entrance = wall(metal, 12.48, 1.25, 0, 0.02, 2.5, 3.7);
   entrance.material = new T.MeshBasicMaterial({ visible: false });
-  return { shell, pavement, entrance, reveal: shops.reveal, restrooms: shops.restrooms };
+  return {
+    shell,
+    pavement,
+    entrance,
+    reveal: shops.reveal,
+    restrooms: shops.restrooms,
+    refreshments: shops.refreshments,
+  };
 }
