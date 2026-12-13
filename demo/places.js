@@ -425,7 +425,7 @@ export function storefronts(site, builder, fixtures) {
       } else if (id === 'office') {
         for (const dx of [-0.87, 0.87]) box(ink, x + dx, 0.38, depth, 0.09, 0.76, 0.75);
         box(oak, x, 0.79, depth, 2.12, 0.08, 0.86);
-        box(ink, x, 1.04, depth - 0.14, 0.1, 0.42, 0.12);
+        box(ink, x, 1.04, depth - 0.18, 0.1, 0.42, 0.08);
         box(ink, x, 1.32, depth - 0.14, 1.02, 0.58, 0.09);
         table.display = new T.Mesh(new T.PlaneGeometry(0.91, 0.47), screen);
         table.display.position.set(x, 1.32, depth - 0.09);
