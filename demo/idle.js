@@ -7,7 +7,7 @@ import { loadAvatar, loadClipSet } from 'rocketbox-threejs';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { studioActions } from './studio-actions.js';
 import { hallway } from './hallway.js';
-import { buildingPlan, center, opposite } from './building.js';
+import { buildingPlan, center, opposite, residentVisible } from './building.js';
 import { street, lobby } from './street.js';
 import { apartmentPaths, reversePaths } from './studio-path.js';
 import { streetPaths, stops, mark } from './transit.js';
@@ -181,7 +181,7 @@ async function start() {
     for (const r of people) {
       r.active = r === active;
       r.panel.hidden = !r.active;
-      r.carrier.visible = r.level === current.level;
+      r.carrier.visible = residentVisible(current.level, r);
     }
     chooser.replaceChildren(new Option(current.level ? 'All units' : 'Street', '0'));
     for (const r of [...people].sort((a, b) => a.unit - b.unit))
@@ -289,6 +289,11 @@ async function start() {
     show(r.level, '', true);
     frame(r.unit);
   }
+  function focusResident(r) {
+    active = r;
+    if (r.level !== current.level) show(r.level, '', true);
+    frame(r.unit);
+  }
   function arrived(r) {
     if (r.active && r.level && current.level && view === r.unit) {
       // Keep the same camera orientation over the common stair landing.
@@ -298,7 +303,6 @@ async function start() {
         button.setAttribute('aria-pressed', String(Number(button.dataset.level) === r.level && !button.dataset.mode));
       refresh();
     } else if (r.active && view === r.unit) follow(r);
-    else r.carrier.visible = r.level === current.level;
   }
   const started = performance.now();
   for (const r of people) {
@@ -309,7 +313,7 @@ async function start() {
       place,
       people: () => people,
       view: () => current.level,
-      focus: frame,
+      focus: focusResident,
       lift,
       choose,
       follow,
@@ -354,6 +358,7 @@ async function start() {
     separateWalkers(walkers, dt);
     for (const [i, w] of walkers.entries()) {
       const carrier = people[i].carrier;
+      carrier.visible = residentVisible(current.level, people[i]);
       carrier.position.x += w.dx;
       carrier.position.z += w.dz;
       if (w.level <= 1) positions[w.level].push({ x: w.x + w.dx, z: w.z + w.dz - center });
@@ -401,11 +406,8 @@ async function start() {
   chooser.addEventListener('change', () => {
     neighborhood.open = false;
     const selected = people.find((r) => r.unit === Number(chooser.value));
-    if (selected) {
-      active = selected;
-      refresh();
-      follow(active);
-    } else show(current.level);
+    if (selected) focusResident(selected);
+    else show(current.level);
   });
   function resize() {
     renderer.setSize(innerWidth, innerHeight);

@@ -136,7 +136,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       } else building.choose(place.stairs.includes(transit.object) ? 'stairs' : 'lift');
       return;
     }
-    const people = building.people().filter((r) => r.level === building.view());
+    const people = building.people().filter((r) => r.carrier.visible);
     const targets = people.map((r) => r.avatar.scene);
     const wc = place.restrooms?.find((r) => r.interior.userData.cutaway);
     if (wc) targets.push(wc.toilet, wc.sink, wc.sign);
@@ -147,8 +147,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     let obj = hit?.object;
     while (obj && obj !== stove && !targets.includes(obj)) obj = obj.parent;
     const person = people.find((r) => r.avatar.scene === obj);
-    if (person && person !== resident) {
-      building.focus(person.unit);
+    if (person && (person !== resident || person.level !== building.view())) {
+      building.focus(person);
       return;
     }
     if (wc && [wc.toilet, wc.sink, wc.sign].includes(obj)) {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AnimationClip, Vector3, VectorKeyframeTrack } from 'three';
 import { residentNeeds } from './studio-needs.js';
-import { buildingPlan, center, opposite } from './building.js';
+import { buildingPlan, center, opposite, residentVisible } from './building.js';
 import { apartmentPaths, reversePaths } from './studio-path.js';
 import { walkingCycle, walkingCurve, steer } from './studio-walk.js';
 import { hallCenter, hallWidth } from './hallway.js';
@@ -345,4 +345,21 @@ test('commuters retain staggered needs and sitting still drains each meter', () 
   state.advance(30, false, true);
   for (const [key, value] of Object.entries(initial)) assert.ok(state.levels[key] < value);
   assert.ok(state.levels.Energy > initial.Energy - (30 * 100) / 480);
+});
+
+test('residents stay visible crossing the lobby threshold in both directions and from both rows', () => {
+  for (const back of [false, true]) {
+    const resident = { back, avatar: { scene: {} } };
+    for (const x of [8, 11.45, 12.53, 12.54, 12.55, 14.7]) {
+      const p = mark(x, 0.4);
+      resident.avatar.scene.position = back ? opposite(p) : p;
+      resident.level = x < 12.54 ? 1 : 0;
+      assert.ok(residentVisible(1, resident));
+      assert.ok(residentVisible(0, resident));
+      assert.equal(residentVisible(2, resident), resident.level === 0);
+    }
+    resident.level = 2;
+    assert.ok(!residentVisible(1, resident));
+    assert.ok(!residentVisible(0, resident));
+  }
 });

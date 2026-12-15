@@ -6,6 +6,16 @@ export const center = hallCenter + hallWidth / 2 + 1.2;
 // The opposite row faces into the same lobby. This half-turn is its own inverse.
 export const opposite = (p) => new Vector3(-0.6 - p.x, p.y, 2 * center - p.z);
 
+// The street surrounds every cutaway. From outside, keep the ground-floor
+// entrance visible until the building walls obscure the resident.
+export function residentVisible(viewLevel, resident) {
+  if (resident.level === 0 || resident.level === viewLevel) return true;
+  if (viewLevel !== 0 || resident.level !== 1) return false;
+  const p = resident.avatar.scene.position;
+  const doorway = resident.back ? opposite(p) : p;
+  return doorway.x >= 7.6 && Math.abs(doorway.z - center) < 2.3;
+}
+
 export function buildingPlan(seed = 42) {
   let state = seed >>> 0;
   function random() {
