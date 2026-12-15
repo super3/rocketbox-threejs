@@ -1,3 +1,4 @@
+import { separateWalkers } from './traffic.js';
 import { morningNeeds } from './routines.js';
 import { places } from './places.js';
 import * as THREE from 'three';
@@ -121,7 +122,7 @@ async function start() {
   const levels = plans.map(buildFloor);
   template.remove();
   const people = levels.flatMap((f) => f.residents);
-  const { shell, pavement, entrance, reveal, restrooms, refreshments } = street(scene, people[1].room);
+  const { shell, pavement, entrance, reveal, updateDoors, restrooms, refreshments } = street(scene, people[1].room);
   let current = levels[0],
     active = people[1],
     view = 0,
@@ -152,7 +153,7 @@ async function start() {
     neighborhood.open = false;
     show(0, preview.value);
   });
-  const lift = { busy: false };
+  const lift = { waiting: new Set() };
   const travelButtons = travelBar.querySelectorAll('[data-trip]');
   function choose(mode) {
     neighborhood.open = false;
@@ -191,7 +192,7 @@ async function start() {
   function nearby(point) {
     return places.find(
       (place) =>
-        Math.abs(point.z - center - place.z) < place.width / 2 && Math.abs(point.x - place.x) < place.depth / 2 + 1.65,
+        Math.abs(point.z - center - place.z) < place.width / 2 && Math.abs(point.x - place.x) < place.depth / 2 + 0.55,
     );
   }
   function frame(unit) {
@@ -316,7 +317,9 @@ async function start() {
     };
     r.update = studioActions(r.avatar, r.clips, r.room, camera, canvas, building, r);
   }
+  const walkers = people.map(() => ({}));
   function update(dt) {
+    for (const r of people) r.carrier.position.set(0, 0, 0);
     // Animation and inverse kinematics run in studio-local coordinates.
     // Restore the opposite wing's half-turn before picking and rendering.
     for (const group of rotated) {
@@ -338,6 +341,24 @@ async function start() {
       group.position.set(-0.6, 0, 2 * center);
       group.rotation.y = Math.PI;
     }
+    const positions = [[], []];
+    for (const [i, r] of people.entries()) {
+      const p = r.back ? opposite(r.avatar.scene.position) : r.avatar.scene.position;
+      const w = walkers[i];
+      w.x = p.x;
+      w.z = p.z;
+      w.level = r.level;
+      w.open = place(r.level).routes[0].open;
+      w.mobile = (r.pose === 'moving' || r.pose === 'walk') && w.open(p.x, p.z);
+    }
+    separateWalkers(walkers, dt);
+    for (const [i, w] of walkers.entries()) {
+      const carrier = people[i].carrier;
+      carrier.position.x += w.dx;
+      carrier.position.z += w.dz;
+      if (w.level <= 1) positions[w.level].push({ x: w.x + w.dx, z: w.z + w.dz - center });
+    }
+    updateDoors(positions[0], positions[1], dt);
     if (travelButtons[0].disabled !== !!active.locked) {
       for (const button of travelButtons) button.disabled = !!active.locked;
     }

@@ -48,5 +48,14 @@ export function appointment(unit, minute) {
   const side = -Math.sign(u) * place.side;
   const approach = chair.clone();
   approach.z += side * 0.64;
-  return { index, place, chair, approach, side, start: shift ? day * 1440 + 540 : start, end };
+  return {
+    index,
+    departureDelay: shift ? shifts.indexOf(shift) * 4 : 0,
+    place,
+    chair,
+    approach,
+    side,
+    start: shift ? day * 1440 + 540 : start,
+    end,
+  };
 }

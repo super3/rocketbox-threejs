@@ -1,3 +1,4 @@
+import { slidingDoors, nearEntrance } from './entrances.js';
 import { storefronts } from './places.js';
 import { park } from './park.js';
 import * as T from 'three';
@@ -186,7 +187,12 @@ export function street(scene, fixtures) {
   const wall = builder(shell);
   for (let level = 0; level < 3; level++) {
     const y = level * 2.85;
-    wall(level ? 0xd6926e : 0xa86046, -0.3, y + 1.38, 0, 24.6, 2.84, 19.32);
+    if (level) wall(0xd6926e, -0.3, y + 1.38, 0, 24.6, 2.84, 19.32);
+    else {
+      wall(0xa86046, -2.3, 1.38, 0, 20.6, 2.84, 19.32);
+      for (const side of [-1, 1]) wall(0xa86046, 10, 1.38, side * 5.83, 4, 2.84, 7.66);
+      wall(0xcebfac, 10, -0.09, 0, 4, 0.16, 4);
+    }
     wall(ivory, -0.3, y + 2.8, 0, 24.94, 0.19, 19.62);
     for (const side of [-1, 1]) {
       for (const x of [-10.6, -6.4, -2.3, 1.7, 5.8, 10]) {
@@ -202,10 +208,16 @@ export function street(scene, fixtures) {
   }
   wall(metal, -0.3, 8.59, 0, 24.45, 0.11, 19.35);
   wall(ivory, -2.42, 9, 0, 3.1, 0.8, 3.2);
-  wall(metal, 12.12, 4.24, 0, 0.4, 8.5, 4.1);
-  for (let i = 0; i < 3; i++) for (const z of [-0.9, 0.9]) wall(glass, 12.35, 1.31 + i * 2.85, z, 0.08, 2.48, 1.68);
+  wall(metal, 12.12, 5.54, 0, 0.4, 5.9, 4.1);
+  const portal = new T.Group();
+  portal.position.x = 12.36;
+  portal.rotation.y = Math.PI / 2;
+  shell.add(portal);
+  const lobbyDoors = slidingDoors(portal, builder, 0, 1);
+  for (const side of [-1, 1]) wall(metal, 12.11, 1.3, side * 1.51, 0.36, 2.6, 1.02);
+  for (let i = 1; i < 3; i++) for (const z of [-0.9, 0.9]) wall(glass, 12.35, 1.31 + i * 2.85, z, 0.08, 2.48, 1.68);
   wall(oak, 12.94, 2.71, 0, 1.92, 0.18, 4.72);
-  for (const z of [-0.17, 0.17]) wall(ivory, 12.43, 1.11, z, 0.06, 0.76, 0.06);
+
   const entrance = wall(metal, 12.48, 1.25, 0, 0.02, 2.5, 3.7);
   entrance.material = new T.MeshBasicMaterial({ visible: false });
   return {
@@ -213,6 +225,10 @@ export function street(scene, fixtures) {
     pavement,
     entrance,
     reveal: shops.reveal,
+    updateDoors(outside, ground, dt) {
+      shops.updateDoors(outside, dt);
+      lobbyDoors(nearEntrance(outside, 12.36, 0) || nearEntrance(ground, 12.36, 0), dt);
+    },
     restrooms: shops.restrooms,
     refreshments: shops.refreshments,
   };

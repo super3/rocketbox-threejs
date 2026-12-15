@@ -1,3 +1,4 @@
+import { takeTurn } from './traffic.js';
 import { appointment } from './routines.js';
 import { opposite } from './building.js';
 import { stops, stairPoint, mark, streetHeight } from './transit.js';
@@ -137,7 +138,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     }
     const people = building.people().filter((r) => r.level === building.view());
     const targets = people.map((r) => r.avatar.scene);
-    const wc = place.restrooms?.find((r) => r.interior.visible);
+    const wc = place.restrooms?.find((r) => r.interior.userData.cutaway);
     if (wc) targets.push(wc.toilet, wc.sink, wc.sign);
     if (building.view() === resident.home) targets.push(sofa, bed, toilet, sink, shower, fridge, kitchen, table);
     const hit = ray
@@ -492,12 +493,31 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     play(idle, { fade: 0.15 });
   }
   function* elevator(level, ticket) {
+    // Leave the lobby threshold clear while another resident rides.
+    const lift = building.lift;
+    let slot;
+    try {
+      if (resident.level === 1 && lift.line?.length) {
+        slot = 0;
+        while (lift.waiting.has(slot)) slot++;
+        lift.waiting.add(slot);
+        yield* travel(local(mark(-1.5 + slot * 0.9, 3.35)), yaw(Math.PI), ticket);
+      }
+      yield* takeTurn(
+        lift,
+        () => ticket === revision,
+        () => ride(level, ticket),
+      );
+    } finally {
+      if (slot !== undefined) lift.waiting.delete(slot);
+    }
+  }
+  function* ride(level, ticket) {
     const start = building.place(resident.level);
     const end = building.place(level);
     yield* travel(local(stops.lift), yaw(Math.PI), ticket);
-    while (building.lift.busy && ticket === revision) yield;
     if (ticket !== revision) return;
-    resident.locked = building.lift.busy = true;
+    resident.locked = true;
     try {
       yield* step(0.6, (t) => start.openLift(ease(t)));
       yield* straight(stops.cabin, 1.6);
@@ -525,7 +545,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       yield* straight(stops.lift, 1.6);
       yield* step(0.6, (t) => end.openLift(1 - ease(t)));
     } finally {
-      resident.locked = building.lift.busy = false;
+      resident.locked = false;
     }
   }
   function* stairs(level, ticket) {
@@ -562,13 +582,16 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     resident.locked = false;
   }
   function* doorway(out, ticket) {
-    yield* travel(local(out ? stops.exit : stops.sidewalk), yaw(out ? quarterTurn : -quarterTurn), ticket);
+    const lane = out ? 0.4 : -0.4;
+    const inside = stops.exit.clone().setZ(stops.exit.z + lane);
+    const outside = stops.sidewalk.clone().setZ(stops.sidewalk.z + lane);
+    yield* travel(local(out ? inside : outside), yaw(out ? quarterTurn : -quarterTurn), ticket);
     if (ticket !== revision) return;
     resident.locked = true;
-    const door = mark(12.54).setY(-0.02);
+    const door = mark(12.54, lane).setY(-0.02);
     yield* straight(door, out ? 0.95 : 1.8);
     switchLevel(out ? 0 : 1, door);
-    yield* straight(out ? stops.sidewalk.clone().setY(-0.066) : stops.exit, out ? 1.8 : 0.95);
+    yield* straight(out ? outside.setY(-0.066) : inside, out ? 1.8 : 0.95);
     resident.locked = false;
   }
   function* journey({ level, mode, target }, ticket) {
@@ -593,7 +616,20 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     if (!auto) building.follow(resident);
   }
 
-  function* useRestroom({ wc, washOnly }, ticket) {
+  function* useRestroom(request, ticket) {
+    const { wc } = request;
+    const p = local(body.position);
+    const center = mark(wc.place.x, wc.place.z);
+    if (Math.abs(p.x - center.x) > wc.place.depth / 2 || Math.abs(p.z - center.z) > wc.place.width / 2)
+      yield* travel(local(center), undefined, ticket);
+    if (ticket === revision)
+      yield* takeTurn(
+        wc,
+        () => ticket === revision,
+        () => enterRestroom(request, ticket),
+      );
+  }
+  function* enterRestroom({ wc, washOnly }, ticket) {
     const { place, toilet, sink } = wc;
     const approach = (fixture, offset) => local(fixture.localToWorld(point(0, offset))).setY(0);
     const facing = yaw(-place.side * quarterTurn);
@@ -603,11 +639,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
         place.z + place.side * (place.restroom.left + place.restroom.door),
       ),
     );
-    // Reserve the room at the entrance, not for the entire walk across town.
     yield* travel(exit, undefined, ticket);
-    while (wc.occupied && ticket === revision) yield;
     if (ticket !== revision) return;
-    wc.occupied = true;
     try {
       if (!washOnly) {
         const seat = approach(toilet, 0.59);
@@ -632,7 +665,6 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       if (ticket === revision) yield* travel(exit, facing, ticket);
     } finally {
       wc.closeDoor(0);
-      wc.occupied = false;
     }
   }
 
@@ -657,6 +689,7 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
     };
     const table = building.place(0).refreshments.get(place)[plan.index];
     const office = place.id === 'office';
+    const wc = building.place(0).restrooms.find((r) => r.place === place);
     while (ticket === revision && needs.minute < end) {
       yield* travel(approach, aisle, ticket);
       if (ticket !== revision || needs.minute >= end) break;
@@ -668,7 +701,8 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
       while (ticket === revision && needs.minute < end) {
         const need = needs.nextAction();
         const snack = need === 'meal' && table.apple.visible;
-        if (need && !snack) break;
+        const waiting = (need === 'toilet' || need === 'shower') && wc.line?.length;
+        if (need && !snack && !waiting) break;
         if (snack || (!office && deskTime >= nextSip)) {
           seatedActivity = snack ? 'Snack break' : 'At café';
           const item = snack ? table.apple : table.cup;
@@ -687,13 +721,17 @@ export function studioActions(avatar, clips, furniture, camera, canvas, building
         deskTime += yield;
       }
       if (office) table.display.visible = false;
+      // Stagger departures so the whole shift doesn't hit the exit together.
+      if (office && needs.minute >= end && ticket === revision) {
+        seatedActivity = 'Finishing up';
+        for (let delay = plan.departureDelay; delay > 0 && ticket === revision;) delay -= yield;
+      }
       seatedActivity = null;
       yield* step(0.7, (t) => pivot(1 - t));
       yield* lower('chair', true, approach);
       if (ticket !== revision || needs.minute >= end) break;
       const action = needs.nextAction();
       if (action === 'toilet' || action === 'shower') {
-        const wc = building.place(0).restrooms.find((r) => r.place === place);
         yield* useRestroom({ wc, washOnly: action === 'shower' }, ticket);
       } else break;
     }

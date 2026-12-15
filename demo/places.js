@@ -1,3 +1,4 @@
+import { slidingDoors, nearEntrance } from './entrances.js';
 import * as T from 'three';
 
 // side = 1 on the east sidewalk and -1 on the west. The local +Z axis
@@ -134,8 +135,11 @@ function exterior(parent, builder, p, sign) {
   const trim = 0xf5ecd4,
     dark = 0x263d43,
     glass = 0x709ba7;
-  box(brick, 0, h / 2, -0.1, w + 0.1, h, d - 0.1);
-  box(dark, 0, -0.055, 0, w, 0.16, d);
+  // Leave the ground floor hollow so the entrance actually opens into the shop.
+  box(brick, 0, (h + 3.1) / 2, -0.1, w + 0.1, h - 3.1, d - 0.1);
+  box(brick, 0, 1.55, -front + 0.04, w, 3.1, 0.18);
+  for (const side of [-1, 1]) box(brick, side * (half - 0.04), 1.55, 0, 0.18, 3.1, d);
+
   box(color, 0, h - 0.53, -front - 0.09, w, 0.6, 0.1);
   for (const s of [-1, 1]) {
     for (let u = 3.1; u < half - 0.6; u += 1.72) {
@@ -156,9 +160,6 @@ function exterior(parent, builder, p, sign) {
       box(0xbdd7d9, offset, 2.32, front + 0.215, pitch - 0.09, 0.08, 0.02);
     }
     box(trim, x, 0.44, front + 0.22, span - 0.38, 0.1, 0.38);
-    box(dark, s * 0.65, 1.31, front, 1.3, 2.62, 0.14);
-    box(0x90bac1, s * 0.65, 1.36, front + 0.09, 1.12, 2.3, 0.05);
-    box(trim, s * 0.13, 1.25, front + 0.15, 0.05, 0.72, 0.065);
     for (let j = 0; j < Math.floor(d / 3); j++) {
       const z = -front + 1.7 + j * 3;
       box(dark, s * (half + 0.09), 1.8, z, 0.1, 1.76, 1.76);
@@ -363,7 +364,7 @@ export function storefronts(site, builder, fixtures) {
     site.add(room);
     const box = builder(interior);
     const round = (c, x, y, z, r, h) => box(c, x, y, z, r, h, r, cylinder);
-    floors.push(box(floor, 0, -0.08, 0, width, 0.16, depth));
+    floors.push(builder(room)(floor, 0, -0.08, 0, width, 0.16, depth));
     box(cream, 0, 1.55, -end + 0.07, width, 3.1, 0.14);
     for (const s of [-1, 1]) {
       box(color, (half - 0.08) * s, 1.12, 0, 0.16, 2.24, depth);
@@ -396,7 +397,8 @@ export function storefronts(site, builder, fixtures) {
     sign.rotation.x = -0.53;
     interior.add(sign);
     const facade = exterior(room, builder, place, sign);
-    buildings.push({ facade, interior, place });
+    const doors = slidingDoors(room, builder, end + 0.05);
+    buildings.push({ facade, interior, place, doors });
     function chair(x, z, dir) {
       box(ink, x, 0.23, z, 0.34, 0.46, 0.34);
       box(color, x, 0.48, z, 0.54, 0.12, 0.55);
@@ -466,9 +468,16 @@ export function storefronts(site, builder, fixtures) {
   }
   function reveal(focus) {
     for (const { place, interior, facade } of buildings) {
-      interior.visible = focus === place;
-      facade.visible = !interior.visible;
+      facade.visible = focus !== place;
+      interior.visible = !facade.visible;
+      interior.userData.cutaway = !facade.visible;
     }
   }
-  return { floors, reveal, restrooms, refreshments };
+  function updateDoors(positions, dt) {
+    for (const { place, doors, interior } of buildings) {
+      const open = doors(nearEntrance(positions, place.front, place.z), dt);
+      interior.visible = interior.userData.cutaway || open;
+    }
+  }
+  return { floors, reveal, restrooms, refreshments, updateDoors };
 }
