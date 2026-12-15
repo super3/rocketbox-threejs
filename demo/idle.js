@@ -10,7 +10,7 @@ import { hallway } from './hallway.js';
 import { buildingPlan, center, opposite, residentVisible } from './building.js';
 import { street, lobby } from './street.js';
 import { apartmentPaths, reversePaths } from './studio-path.js';
-import { streetPaths, stops, mark } from './transit.js';
+import { streetPaths } from './transit.js';
 import { furnish } from './furniture.js';
 
 async function start() {
@@ -53,8 +53,14 @@ async function start() {
   controls.screenSpacePanning = false;
   controls.minDistance = 2;
   controls.maxDistance = 200;
+  // Scale the near plane with orbit distance to resolve thin floor details.
+  controls.addEventListener('change', () => {
+    const near = Math.max(0.1, controls.getDistance() * 0.05);
+    if (Math.abs(camera.near - near) < 0.001) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  });
   controls.maxPolarAngle = Math.PI / 2 - 0.025;
-  const chooser = document.querySelector('#unit');
   const canvas = renderer.domElement;
   function buildFloor(plan, index) {
     const level = index + 1;
@@ -125,8 +131,7 @@ async function start() {
   const { shell, pavement, entrance, reveal, updateDoors, restrooms, refreshments } = street(scene, people[1].room);
   let current = levels[0],
     active = people[1],
-    view = 0,
-    special = '';
+    view = 0;
   const outsidePaths = streetPaths();
   const outdoors = {
     level: 0,
@@ -139,35 +144,11 @@ async function start() {
     entry: [entrance],
   };
   const place = (n) => (n ? levels[n - 1] : outdoors);
-  const neighborhood = document.querySelector('#neighborhood');
-  canvas.addEventListener('pointerdown', () => {
-    neighborhood.open = false;
-  });
-  const locationLabel = document.querySelector('#location');
   const menu = document.querySelector('#trip-menu');
   menu.onclick = () => menu.hidePopover();
-  const travelBar = document.querySelector('#travel');
-  const preview = document.querySelector('#places');
-  for (const p of places) preview.add(new Option(p.name, p.id));
-  preview.addEventListener('change', () => {
-    neighborhood.open = false;
-    show(0, preview.value);
-  });
   const lift = { waiting: new Set() };
-  const travelButtons = travelBar.querySelectorAll('[data-trip]');
   function choose(mode) {
-    neighborhood.open = false;
     menu.replaceChildren();
-    if (mode === 'places') {
-      for (const p of places) {
-        const button = document.createElement('button');
-        button.textContent = p.name;
-        button.onclick = () => active.go(0, 'lift', mark(p.x, p.z));
-        menu.append(button);
-      }
-      menu.showPopover();
-      return;
-    }
     for (let n = 1; n <= levels.length; n++) {
       if (n === active.level) continue;
       const button = document.createElement('button');
@@ -183,10 +164,6 @@ async function start() {
       r.panel.hidden = !r.active;
       r.carrier.visible = residentVisible(current.level, r);
     }
-    chooser.replaceChildren(new Option(current.level ? 'All units' : 'Street', '0'));
-    for (const r of [...people].sort((a, b) => a.unit - b.unit))
-      chooser.add(new Option(r.unit + ' · ' + r.name, String(r.unit)));
-    chooser.value = String(view);
     menu.hidePopover();
   }
   function nearby(point) {
@@ -198,44 +175,17 @@ async function start() {
   function frame(unit) {
     view = unit;
     const selected = people.find((r) => r.unit === unit);
-    if (selected) {
-      active = selected;
-      special = '';
-    }
+    if (selected) active = selected;
     for (const sign of current.signs || []) sign.rotation.z = selected?.back ? 0 : Math.PI;
     refresh();
     let direction = new THREE.Vector3(0, 2.7, 1);
     let distance = Math.max(51, 51 / camera.aspect);
     controls.target.set(-0.3, 0.3, center + 1.32);
     const location = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position;
-    const destination = places.find((p) => p.id === special);
-    preview.value = destination?.id || '';
-    if (destination) {
-      direction.set(-destination.side, 1.55, 0);
-      distance = Math.max(destination.depth * 2.8, (destination.width * 2.05) / camera.aspect);
-      controls.target.set(destination.x - 0.55 * destination.side, 0.45, center + destination.z);
-    } else if (special === 'lobby') {
-      direction.set(-1, 1.3, 0);
-      distance = Math.max(14, 16 / camera.aspect);
-      controls.target.set(9.9, 0.52, center);
-    } else if (special === 'park') {
-      direction.set(0, 1.6, 1);
-      distance = Math.max(53, 47 / camera.aspect);
-      controls.target.set(35.8, 0, center + 1.9);
-    } else if (!current.level) {
-      direction.set(1, 1.42, 0.13);
-      distance = Math.max(151, 170 / camera.aspect);
-      controls.target.set(26, 1, center + 2);
-      if (camera.aspect < 0.95) {
-        direction.set(0.08, 1.7, 1);
-        distance = Math.max(160, 121 / camera.aspect);
-        controls.target.set(17.5, 1, center + 6);
-      }
-      if (selected) {
-        controls.target.copy(location);
-        direction.set(location.x > 20 ? -1 : 1, 1.6, 0.36);
-        distance = Math.max(21, 24 / camera.aspect);
-      }
+    if (!current.level) {
+      controls.target.copy(location);
+      direction.set(location.x > 20 ? -1 : 1, 1.6, 0.36);
+      distance = Math.max(21, 24 / camera.aspect);
     } else if (selected) {
       const side = location.z > center ? -1 : 1;
       controls.target.set(Math.round(location.x / 8.2) * 8.2 - 0.3, 0.35, center - side * 5.9);
@@ -243,64 +193,35 @@ async function start() {
       direction.set(0, 1.5, side);
       distance = Math.max(17, 21 / camera.aspect);
     }
-    reveal(destination || (!current.level && selected && nearby(location)));
-    // Fit the whole block on narrow screens without moving past the far plane.
-    camera.zoom = Math.min(1, 190 / distance);
-    camera.updateProjectionMatrix();
+    reveal(!current.level && nearby(location));
     camera.position.copy(controls.target).add(direction.setLength(Math.min(distance, 190)));
     controls.update();
   }
-  function show(level, mode = '', follow = false) {
+  function show(level, unit = 0) {
     current = place(level);
-    special = mode;
     shell.visible = !level;
-    const venue = places.find((p) => p.id === mode);
-    const focusX = venue ? venue.x : level ? 0 : mode === 'park' ? 34 : 12;
-    const overview = !level && !mode && !follow;
-    const extent = overview ? 55 : 21;
-    Object.assign(sun.shadow.camera, {
-      left: -extent,
-      right: extent,
-      top: extent,
-      bottom: -extent,
-      far: overview ? 145 : 50,
-    });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.target.position.set(overview ? 20 : focusX, 0, center + (venue?.z || 0));
-    sun.position
-      .set(-6, 18, -6)
-      .multiplyScalar(overview ? 3.5 : 1)
-      .add(sun.target.position);
+    const focus = level
+      ? new THREE.Vector3(0, 0, center)
+      : active.back
+        ? opposite(active.avatar.scene.position)
+        : active.avatar.scene.position.clone();
+    sun.target.position.copy(focus).setY(0);
+    sun.position.set(-6, 18, -6).add(sun.target.position);
     for (const floor of levels) floor.group.visible = floor === current;
-    if (!follow && level && !mode && active.level !== level)
-      active =
-        people.find((r) => r.level === level && r.unit === 100 * level + 2) ||
-        people.find((r) => r.level === level) ||
-        active;
-    for (const button of document.querySelectorAll('[data-level]'))
-      button.setAttribute(
-        'aria-pressed',
-        String(Number(button.dataset.level) === level && (button.dataset.mode || '') === mode),
-      );
-    frame(0);
+    frame(unit);
   }
   function follow(r) {
-    if (!r.active) return;
-    show(r.level, '', true);
-    frame(r.unit);
+    if (r.active) show(r.level, r.unit);
   }
   function focusResident(r) {
     active = r;
-    if (r.level !== current.level) show(r.level, '', true);
-    frame(r.unit);
+    show(r.level, r.unit);
   }
   function arrived(r) {
     if (r.active && r.level && current.level && view === r.unit) {
       // Keep the same camera orientation over the common stair landing.
       current = place(r.level);
       for (const floor of levels) floor.group.visible = floor === current;
-      for (const button of document.querySelectorAll('[data-level]'))
-        button.setAttribute('aria-pressed', String(Number(button.dataset.level) === r.level && !button.dataset.mode));
       refresh();
     } else if (r.active && view === r.unit) follow(r);
   }
@@ -364,11 +285,6 @@ async function start() {
       if (w.level <= 1) positions[w.level].push({ x: w.x + w.dx, z: w.z + w.dz - center });
     }
     updateDoors(positions[0], positions[1], dt);
-    if (travelButtons[0].disabled !== !!active.locked) {
-      for (const button of travelButtons) button.disabled = !!active.locked;
-    }
-    const label = active.name + ' · ' + (active.activity || (active.level ? 'Floor ' + active.level : 'Outside'));
-    if (locationLabel.textContent !== label) locationLabel.textContent = label;
     if (view === active.unit && active.pose === 'moving') {
       const p = active.back ? opposite(active.avatar.scene.position) : active.avatar.scene.position.clone();
       p.y = Math.max(0, p.y) + 0.6;
@@ -384,31 +300,6 @@ async function start() {
       camera.position.add(delta);
     }
   }
-  document.querySelector('#residents').addEventListener('click', (e) => {
-    if (e.target.dataset.level) {
-      neighborhood.open = false;
-      show(Number(e.target.dataset.level), e.target.dataset.mode);
-    }
-  });
-  travelBar.addEventListener('click', (e) => {
-    const action = e.target.dataset.trip;
-    if (!action || active.locked) return;
-    neighborhood.open = false;
-    if (action === 'places') choose(action);
-    if (action === 'outside') active.go(0, 'lift', stops.sidewalk);
-    if (action === 'park') active.go(0, 'lift', mark(35));
-    if (action === 'lobby') active.go(1, 'lift', stops.lobby);
-    if (action === 'home') {
-      const home = new THREE.Vector3(active.offset, 0, 0.25);
-      active.go(active.home, 'lift', active.back ? opposite(home) : home);
-    }
-  });
-  chooser.addEventListener('change', () => {
-    neighborhood.open = false;
-    const selected = people.find((r) => r.unit === Number(chooser.value));
-    if (selected) focusResident(selected);
-    else show(current.level);
-  });
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;

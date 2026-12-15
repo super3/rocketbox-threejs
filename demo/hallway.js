@@ -18,16 +18,39 @@ export function hallway(scene, rooms) {
   const ground = rooms[0].unit < 200;
   const width = ground ? 21.2 : 24.1;
   const mid = ground ? (rooms[0].unit === 101 ? -1.75 : 1.15) : -0.3;
-  box(0x385559, mid, 0.008, hallCenter, width, 0.016, hallWidth - 0.56);
-  for (const z of [hallCenter - 1, hallCenter + 1]) {
-    box(0xe1ba80, mid, 0.018, z, width, 0.004, 0.026);
-    box(0x9caea0, mid, 0.018, z + 0.05, width, 0.004, 0.012);
+  // The runner and its trim share the floor's depth, even at street-scale zoom.
+  const carpet = document.createElement('canvas');
+  carpet.width = 2460;
+  carpet.height = Math.round(hallWidth * 100);
+  const paint = carpet.getContext('2d');
+  paint.scale(100, 100);
+  paint.translate(12.6, hallWidth / 2);
+  paint.fillStyle = '#b69b7c';
+  paint.fillRect(-12.6, -hallWidth / 2, 24.6, hallWidth);
+  const left = mid - width / 2;
+  paint.fillStyle = '#385559';
+  paint.fillRect(left, 0.28 - hallWidth / 2, width, hallWidth - 0.56);
+  for (const z of [-1, 1]) {
+    paint.fillStyle = '#e1ba80';
+    paint.fillRect(left, z - 0.013, width, 0.026);
+    paint.fillStyle = '#9caea0';
+    paint.fillRect(left, z + 0.044, width, 0.012);
   }
+  paint.fillStyle = '#516c6a';
   for (let i = -23; i <= 23; i++) {
-    if (Math.abs(i * 0.5 - 0.3 - mid) > width / 2 - 0.16) continue;
-    const diamond = box(0x516c6a, i * 0.5 - 0.3, 0.017, hallCenter, 0.21, 0.004, 0.21);
-    diamond.rotation.y = Math.PI / 4;
+    const x = i * 0.5 - 0.3;
+    if (Math.abs(x - mid) > width / 2 - 0.16) continue;
+    paint.save();
+    paint.translate(x, 0);
+    paint.rotate(Math.PI / 4);
+    paint.fillRect(-0.105, -0.105, 0.21, 0.21);
+    paint.restore();
   }
+  const map = new T.CanvasTexture(carpet);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const edge = hall.material;
+  hall.material = [edge, edge, new T.MeshStandardMaterial({ map }), edge, edge, edge];
   for (const { offset, unit } of rooms) {
     // Trace the cutaway front wall at floor level, leaving the entry flush.
     box(0xefe6d6, offset - 2.32, 0.02, 2.76, 3.88, 0.04, 0.12);

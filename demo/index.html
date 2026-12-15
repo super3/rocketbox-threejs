@@ -48,41 +48,14 @@
         .need svg{width:13px}
       }
       @media(max-width:354px){.need svg{display:none}.need{grid-template-columns:1fr auto}}
-      #neighborhood {position:fixed;top:max(60px,calc(env(safe-area-inset-top) + 48px));left:10px;z-index:1;
-        background:#fffdf8f5;border-radius:18px;box-shadow:0 4px 18px #26353220;color:#28554d;font:600 13px system-ui}
-      summary {cursor:pointer;padding:9px 14px}
-      #neighborhood[open] {max-height:calc(100dvh - 80px);overflow:auto}
-      #neighborhood nav {display:flex;flex-wrap:wrap;width:212px;padding:4px 12px 12px;gap:5px}
-      #neighborhood strong {width:100%;padding:4px}
-      #neighborhood button, #neighborhood select, #trip-menu button {background:#e5efea;color:#245149;cursor:pointer;
-        border:0;padding:7px 10px;border-radius:16px;font:600 12px system-ui}
-      #neighborhood button:hover,#neighborhood button[aria-pressed=true],#trip-menu button:hover {color:white;background:#28554d}
-      #neighborhood button:disabled {opacity:0.52;cursor:wait}
+      #trip-menu button {background:#e5efea;color:#245149;cursor:pointer;border:0;padding:7px 10px;
+        border-radius:16px;font:600 12px system-ui;margin:2px}
+      #trip-menu button:hover {color:white;background:#28554d}
       #trip-menu {position:fixed;inset:0;margin:auto;border:0;border-radius:18px;background:#fffdf8;padding:10px;box-shadow:0 3px 14px #26353225}
-      #trip-menu button {margin:2px}
     </style>
   </head>
   <body>
     <div id="status" role="status">Loading apartments…</div>
-    <details id="neighborhood">
-      <summary>Neighborhood</summary>
-      <nav id="residents" aria-label="Views">
-        <strong>View</strong>
-        <button data-level="0">Outside</button>
-        <button data-level="0" data-mode="park">Park</button>
-        <button data-level="1" data-mode="lobby">Lobby</button>
-        <select id="places" aria-label="View a business"><option value="">Places</option></select>
-        <select id="unit" aria-label="Focus a resident"></select>
-      </nav>
-      <nav id="travel" aria-label="Send selected resident">
-        <strong id="location"></strong>
-        <button data-trip="lobby">Lobby</button>
-        <button data-trip="outside">Go out</button>
-        <button data-trip="park">Park</button>
-        <button data-trip="places">Places</button>
-        <button data-trip="home">Home</button>
-      </nav>
-    </details>
     <div id="trip-menu" popover aria-label="Choose destination"></div>
     <a id="gallery-link" href="./gallery.html">Avatar Gallery</a>
     <div id="hud">
